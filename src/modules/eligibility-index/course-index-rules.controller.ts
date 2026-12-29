@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
@@ -17,7 +18,9 @@ import {
 import {
   AuthenticatedUser,
   CurrentUser,
+  RequestWithContext,
 } from '../../common/decorators/current-user.decorator';
+import { resolveAdmissionContextFromRequest } from '../../common/utils/admission-context.util';
 import { PERMISSIONS } from '../../common/constants/permissions.constant';
 import { CourseIndexRulesService } from './course-index-rules.service';
 import {
@@ -47,8 +50,13 @@ export class CourseIndexRulesController {
   @RequirePermissions(PERMISSIONS.ELIGIBILITY_RULES_READ)
   @ApiOperation({ summary: 'List course index calculation rules' })
   @ResponseMessage('Course index rules fetched successfully')
-  listRules(@Query() query: QueryCourseIndexRulesDto) {
-    return this.service.listRules(query);
+  async listRules(
+    @Query() query: QueryCourseIndexRulesDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    const ctx = await resolveAdmissionContextFromRequest(req, actor);
+    return this.service.listRules(query, ctx?.admissionTypeId);
   }
 
   @Get('index-rules/:publicId')
@@ -63,11 +71,13 @@ export class CourseIndexRulesController {
   @RequirePermissions(PERMISSIONS.ELIGIBILITY_RULES_CREATE)
   @ApiOperation({ summary: 'Create a draft course index calculation rule' })
   @ResponseMessage('Course index rule created successfully')
-  createRule(
+  async createRule(
     @Body() dto: CreateCourseIndexRuleDto,
     @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
   ) {
-    return this.service.createRule(dto, actor);
+    const ctx = await resolveAdmissionContextFromRequest(req, actor);
+    return this.service.createRule(dto, actor, ctx?.admissionTypeId);
   }
 
   @Patch('index-rules/:publicId')

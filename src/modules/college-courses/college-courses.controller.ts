@@ -26,6 +26,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 import { PERMISSIONS } from '../../common/constants/permissions.constant';
 import { extractRequestMeta } from '../../common/utils/security.util';
+import { resolveAdmissionContextFromRequest } from '../../common/utils/admission-context.util';
 
 @ApiTags('College-Course Offerings')
 @ApiBearerAuth()
@@ -36,25 +37,29 @@ export class CollegeCoursesController {
   @Get('college-course-offerings')
   @RequirePermissions(PERMISSIONS.COLLEGE_COURSE_OFFERINGS_READ)
   @ResponseMessage('College-course offerings fetched successfully')
-  findAll(
+  async findAll(
     @Query() query: QueryCollegeCourseOfferingsDto,
     @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
   ) {
-    return this.collegeCoursesService.findAll(query, actor);
+    const ctx = await resolveAdmissionContextFromRequest(req, actor);
+    return this.collegeCoursesService.findAll(query, actor, ctx?.admissionTypeId);
   }
 
   @Post('college-course-offerings')
   @RequirePermissions(PERMISSIONS.COLLEGE_COURSE_OFFERINGS_CREATE)
   @ResponseMessage('College-course offering created successfully')
-  create(
+  async create(
     @Body() dto: CreateCollegeCourseOfferingDto,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: RequestWithContext,
   ) {
+    const ctx = await resolveAdmissionContextFromRequest(req, actor);
     return this.collegeCoursesService.create(
       dto,
       actor,
       extractRequestMeta(req),
+      ctx?.admissionTypeId,
     );
   }
 

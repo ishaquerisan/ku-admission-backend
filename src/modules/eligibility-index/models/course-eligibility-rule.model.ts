@@ -34,6 +34,9 @@ export class CourseEligibilityRule extends Model<CourseEligibilityRule> {
   @Column({ field: 'course_id', type: DataType.BIGINT.UNSIGNED, allowNull: false })
   courseId: number;
 
+  @Column({ field: 'admission_type_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
+  admissionTypeId: number | null;
+
   @Column({ field: 'rule_name', type: DataType.STRING(180), allowNull: false })
   ruleName: string;
 

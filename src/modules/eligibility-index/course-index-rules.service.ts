@@ -223,8 +223,14 @@ export class CourseIndexRulesService {
     return resolved;
   }
 
-  async listRules(query: QueryCourseIndexRulesDto) {
+  async listRules(
+    query: QueryCourseIndexRulesDto,
+    admissionTypeId?: number,
+  ) {
     const where: Record<string, unknown> = {};
+    if (admissionTypeId) {
+      where.admissionTypeId = admissionTypeId;
+    }
     if (query.coursePublicId) {
       const course = await this.courseModel.findOne({ where: { publicId: query.coursePublicId } });
       if (!course) return [];
@@ -278,7 +284,11 @@ export class CourseIndexRulesService {
     return rule;
   }
 
-  async createRule(dto: CreateCourseIndexRuleDto, actor: AuthenticatedUser) {
+  async createRule(
+    dto: CreateCourseIndexRuleDto,
+    actor: AuthenticatedUser,
+    admissionTypeId?: number,
+  ) {
     const [course, board] = await Promise.all([
       this.resolveCourse(dto.courseId, dto.coursePublicId),
       this.resolveBoard(dto.boardId, dto.boardPublicId),
@@ -290,6 +300,7 @@ export class CourseIndexRulesService {
       where: {
         courseId: course.id,
         boardId: board ? board.id : null,
+        ...(admissionTypeId ? { admissionTypeId } : {}),
       },
       order: [['version', 'DESC']],
     });
@@ -299,6 +310,7 @@ export class CourseIndexRulesService {
       const rule = await this.ruleModel.create(
         {
           courseId: course.id,
+          admissionTypeId: admissionTypeId ?? null,
           boardId: board ? board.id : null,
           qualificationName: dto.qualificationName?.trim() ?? null,
           ruleName: dto.ruleName.trim(),

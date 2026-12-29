@@ -36,6 +36,9 @@ export class CourseIndexRule extends Model<CourseIndexRule> {
   @Column({ field: 'course_id', type: DataType.BIGINT.UNSIGNED, allowNull: false })
   courseId: number;
 
+  @Column({ field: 'admission_type_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
+  admissionTypeId: number | null;
+
   @ForeignKey(() => EducationBoard)
   @Column({ field: 'board_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
   boardId: number | null;

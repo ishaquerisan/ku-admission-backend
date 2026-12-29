@@ -1026,6 +1026,8 @@ export class EligibilityIndexService {
     return this.evaluationModel.create({
       applicationId: app.id,
       courseId: course.id,
+      admissionTypeId: app.admissionTypeId ?? null,
+      admissionCycleId: app.admissionCycleId ?? null,
       ruleSetId: ruleSet.id,
       ruleVersion: ruleSet.versionNumber,
       evaluationMode: mode,
@@ -1191,12 +1193,18 @@ export class EligibilityIndexService {
     return this.getEvaluation(created.publicId);
   }
 
-  async listEvaluations(query: QueryEvaluationsDto) {
+  async listEvaluations(
+    query: QueryEvaluationsDto,
+    admissionTypeId?: number,
+  ) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const offset = (page - 1) * limit;
 
     const where: Record<string, unknown> = {};
+    if (admissionTypeId) {
+      where.admissionTypeId = admissionTypeId;
+    }
     let singleCourseId: number | null = null;
     if (query.coursePublicId) {
       const c = await this.courseModel.findOne({ where: { publicId: query.coursePublicId } });

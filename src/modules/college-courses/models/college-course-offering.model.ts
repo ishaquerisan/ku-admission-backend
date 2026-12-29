@@ -51,6 +51,15 @@ export class CollegeCourseOffering extends Model<CollegeCourseOffering> {
   @Column({ field: 'academic_year_id', type: DataType.BIGINT.UNSIGNED, allowNull: false })
   academicYearId: number;
 
+  @Column({ field: 'admission_type_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
+  admissionTypeId: number | null;
+
+  @Column({ field: 'admission_cycle_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
+  admissionCycleId: number | null;
+
+  @Column({ field: 'programme_structure_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
+  programmeStructureId: number | null;
+
   @Default(OfferingStatus.DRAFT)
   @Column({ field: 'offering_status', type: DataType.ENUM(...Object.values(OfferingStatus)), allowNull: false })
   offeringStatus: OfferingStatus;
@@ -58,6 +67,13 @@ export class CollegeCourseOffering extends Model<CollegeCourseOffering> {
   @Default(true)
   @Column({ field: 'cap_participation', type: DataType.BOOLEAN, allowNull: false })
   capParticipation: boolean;
+
+  @Default(false)
+  @Column({ field: 'is_self_financing', type: DataType.BOOLEAN, allowNull: false })
+  isSelfFinancing: boolean;
+
+  @Column({ field: 'sanctioned_seats', type: DataType.INTEGER.UNSIGNED, allowNull: true })
+  sanctionedSeats: number | null;
 
   @Default(true)
   @Column({ field: 'affiliation_required', type: DataType.BOOLEAN, allowNull: false })

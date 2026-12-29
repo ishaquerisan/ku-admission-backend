@@ -46,6 +46,18 @@ export class CreateCollegeCourseOfferingDto {
   @IsBoolean()
   capParticipation?: boolean;
 
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  isSelfFinancing?: boolean;
+
+  @ApiPropertyOptional({ example: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  sanctionedSeats?: number;
+
   @ApiPropertyOptional({ default: true })
   @IsOptional()
   @IsBoolean()
@@ -72,6 +84,18 @@ export class UpdateCollegeCourseOfferingDto {
   @IsOptional()
   @IsBoolean()
   capParticipation?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isSelfFinancing?: boolean;
+
+  @ApiPropertyOptional({ example: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  sanctionedSeats?: number;
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
@@ -17,7 +18,9 @@ import {
 import {
   AuthenticatedUser,
   CurrentUser,
+  RequestWithContext,
 } from '../../common/decorators/current-user.decorator';
+import { resolveAdmissionContextFromRequest } from '../../common/utils/admission-context.util';
 import { PERMISSIONS } from '../../common/constants/permissions.constant';
 import { CourseEligibilityRulesService } from './course-eligibility-rules.service';
 import {
@@ -45,8 +48,13 @@ export class CourseEligibilityRulesController {
   @RequirePermissions(PERMISSIONS.ELIGIBILITY_RULES_READ)
   @ApiOperation({ summary: 'List configurable course eligibility rules' })
   @ResponseMessage('Course eligibility rules fetched successfully')
-  listRules(@Query() query: QueryCourseEligibilityRulesDto) {
-    return this.service.listRules(query);
+  async listRules(
+    @Query() query: QueryCourseEligibilityRulesDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    const ctx = await resolveAdmissionContextFromRequest(req, actor);
+    return this.service.listRules(query, ctx?.admissionTypeId);
   }
 
   @Get('eligibility-rules/:publicId')
@@ -61,11 +69,13 @@ export class CourseEligibilityRulesController {
   @RequirePermissions(PERMISSIONS.ELIGIBILITY_RULES_CREATE)
   @ApiOperation({ summary: 'Create a draft configurable course eligibility rule' })
   @ResponseMessage('Course eligibility rule created successfully')
-  createRule(
+  async createRule(
     @Body() dto: CreateCourseEligibilityRuleDto,
     @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
   ) {
-    return this.service.createRule(dto, actor);
+    const ctx = await resolveAdmissionContextFromRequest(req, actor);
+    return this.service.createRule(dto, actor, ctx?.admissionTypeId);
   }
 
   @Patch('eligibility-rules/:publicId')

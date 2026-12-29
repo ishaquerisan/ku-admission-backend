@@ -1738,8 +1738,12 @@ export class ApplicationsService {
   }
 
   // --- Admin Monitoring & Export ---
-  async adminListApplications(query: QueryAdminApplicationsDto) {
+  async adminListApplications(
+    query: QueryAdminApplicationsDto,
+    admissionTypeId?: number,
+  ) {
     const where: WhereOptions = {};
+    if (admissionTypeId) where.admissionTypeId = admissionTypeId;
     if (query.status) where.status = query.status;
     if (query.applicationRouteCode) {
       where.applicationRouteCode = query.applicationRouteCode;
@@ -2151,12 +2155,16 @@ export class ApplicationsService {
     query: QueryAdminApplicationsDto,
     actor: AuthenticatedUser,
     meta: RequestMeta,
+    admissionTypeId?: number,
   ): Promise<string> {
-    const result = await this.adminListApplications({
-      ...query,
-      page: 1,
-      limit: 500,
-    });
+    const result = await this.adminListApplications(
+      {
+        ...query,
+        page: 1,
+        limit: 500,
+      },
+      admissionTypeId,
+    );
 
     await this.auditLogsService.log({
       actorUserId: actor.id,

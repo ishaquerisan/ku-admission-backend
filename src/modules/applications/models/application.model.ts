@@ -65,6 +65,12 @@ export class Application extends Model<Application> {
   @Column({ field: 'academic_year_id', type: DataType.BIGINT.UNSIGNED, allowNull: false })
   academicYearId: number;
 
+  @Column({ field: 'admission_type_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
+  admissionTypeId: number | null;
+
+  @Column({ field: 'admission_cycle_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
+  admissionCycleId: number | null;
+
   @Column({ field: 'application_route_code', type: DataType.STRING(60), allowNull: false })
   applicationRouteCode: string;
 

@@ -1,11 +1,17 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { DashboardService } from './dashboard.service';
 import {
   RequirePermissions,
   ResponseMessage,
 } from '../../common/decorators/metadata.decorators';
+import {
+  AuthenticatedUser,
+  CurrentUser,
+  RequestWithContext,
+} from '../../common/decorators/current-user.decorator';
 import { PERMISSIONS } from '../../common/constants/permissions.constant';
+import { resolveAdmissionContextFromRequest } from '../../common/utils/admission-context.util';
 
 @ApiTags('Dashboard')
 @ApiBearerAuth()
@@ -16,8 +22,12 @@ export class DashboardController {
   @Get('summary')
   @RequirePermissions(PERMISSIONS.DASHBOARD_READ)
   @ResponseMessage('Dashboard summary fetched successfully')
-  getSummary() {
-    return this.dashboardService.getSummary();
+  async getSummary(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    const ctx = await resolveAdmissionContextFromRequest(req, actor);
+    return this.dashboardService.getSummary(ctx);
   }
 
   @Get('recent-activity')

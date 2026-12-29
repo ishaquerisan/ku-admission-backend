@@ -31,6 +31,10 @@ import {
 } from '../../common/decorators/current-user.decorator';
 import { PERMISSIONS } from '../../common/constants/permissions.constant';
 import { extractRequestMeta } from '../../common/utils/security.util';
+import {
+  mapAdmissionStreamToProgrammeLevel,
+  resolveAdmissionContextFromRequest,
+} from '../../common/utils/admission-context.util';
 
 @ApiTags('Courses & Programmes')
 @ApiBearerAuth()
@@ -69,18 +73,36 @@ export class CoursesController {
   @Get('courses')
   @RequirePermissions(PERMISSIONS.COURSES_READ)
   @ResponseMessage('Courses fetched successfully')
-  findAll(@Query() query: QueryCoursesDto) {
+  async findAll(
+    @Query() query: QueryCoursesDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    if (!query.programmeLevel) {
+      const ctx = await resolveAdmissionContextFromRequest(req, actor);
+      const mappedLevel = mapAdmissionStreamToProgrammeLevel(ctx?.admissionTypeCode);
+      if (mappedLevel) {
+        query.programmeLevel = mappedLevel;
+      }
+    }
     return this.coursesService.findAll(query);
   }
 
   @Post('courses')
   @RequirePermissions(PERMISSIONS.COURSES_CREATE)
   @ResponseMessage('Course created successfully')
-  create(
+  async create(
     @Body() dto: CreateCourseDto,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: RequestWithContext,
   ) {
+    if (!dto.programmeLevel) {
+      const ctx = await resolveAdmissionContextFromRequest(req, actor);
+      const mappedLevel = mapAdmissionStreamToProgrammeLevel(ctx?.admissionTypeCode);
+      if (mappedLevel) {
+        dto.programmeLevel = mappedLevel;
+      }
+    }
     return this.coursesService.create(dto, actor, extractRequestMeta(req));
   }
 

@@ -67,6 +67,28 @@ import { CourseEligibilityRule } from '../../modules/eligibility-index/models/co
 import { CourseEligibilityCondition } from '../../modules/eligibility-index/models/course-eligibility-condition.model';
 import { CourseIndexRule } from '../../modules/eligibility-index/models/course-index-rule.model';
 import { CourseIndexComponent } from '../../modules/eligibility-index/models/course-index-component.model';
+// Level 5.5 models
+import { AdmissionType } from '../../modules/admissions-platform/models/admission-type.model';
+import { ProgrammeStructure } from '../../modules/admissions-platform/models/programme-structure.model';
+import { AdmissionCycle } from '../../modules/admissions-platform/models/admission-cycle.model';
+import { UserAdmissionTypeAssignment } from '../../modules/admissions-platform/models/user-admission-type-assignment.model';
+import { QualificationType } from '../../modules/admissions-platform/models/qualification-type.model';
+import { StreamFormConfiguration } from '../../modules/admissions-platform/models/stream-form-configuration.model';
+import { StreamRankingPolicy } from '../../modules/admissions-platform/models/stream-ranking-policy.model';
+// Level 6 models
+import { ReservationPolicySet } from '../../modules/reservation-seat-matrix/models/reservation-policy-set.model';
+import { ReservationPolicyVersion } from '../../modules/reservation-seat-matrix/models/reservation-policy-version.model';
+import { ReservationPolicyApplicability } from '../../modules/reservation-seat-matrix/models/reservation-policy-applicability.model';
+import { ReservationPolicyPool } from '../../modules/reservation-seat-matrix/models/reservation-policy-pool.model';
+import { ReservationPoolAllocation } from '../../modules/reservation-seat-matrix/models/reservation-pool-allocation.model';
+import { ReservationConversionRule } from '../../modules/reservation-seat-matrix/models/reservation-conversion-rule.model';
+import { AdditionalSeatRule } from '../../modules/reservation-seat-matrix/models/additional-seat-rule.model';
+import { SeatMatrixBatch } from '../../modules/reservation-seat-matrix/models/seat-matrix-batch.model';
+import { SeatMatrix } from '../../modules/reservation-seat-matrix/models/seat-matrix.model';
+import { SeatMatrixDetail } from '../../modules/reservation-seat-matrix/models/seat-matrix-detail.model';
+import { SeatMatrixAdjustment } from '../../modules/reservation-seat-matrix/models/seat-matrix-adjustment.model';
+import { SeatMatrixStatusHistory } from '../../modules/reservation-seat-matrix/models/seat-matrix-status-history.model';
+import { SeatMatrixAcknowledgement } from '../../modules/reservation-seat-matrix/models/seat-matrix-acknowledgement.model';
 
 export const ALL_MODELS = [
   // Level 1
@@ -135,4 +157,26 @@ export const ALL_MODELS = [
   CourseEligibilityCondition,
   CourseIndexRule,
   CourseIndexComponent,
+  // Level 5.5
+  AdmissionType,
+  ProgrammeStructure,
+  AdmissionCycle,
+  UserAdmissionTypeAssignment,
+  QualificationType,
+  StreamFormConfiguration,
+  StreamRankingPolicy,
+  // Level 6
+  ReservationPolicySet,
+  ReservationPolicyVersion,
+  ReservationPolicyApplicability,
+  ReservationPolicyPool,
+  ReservationPoolAllocation,
+  ReservationConversionRule,
+  AdditionalSeatRule,
+  SeatMatrixBatch,
+  SeatMatrix,
+  SeatMatrixDetail,
+  SeatMatrixAdjustment,
+  SeatMatrixStatusHistory,
+  SeatMatrixAcknowledgement,
 ];

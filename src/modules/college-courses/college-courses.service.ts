@@ -53,9 +53,16 @@ export class CollegeCoursesService {
     private readonly auditLogsService: AuditLogsService,
   ) {}
 
-  async findAll(query: QueryCollegeCourseOfferingsDto, actor: AuthenticatedUser) {
+  async findAll(
+    query: QueryCollegeCourseOfferingsDto,
+    actor: AuthenticatedUser,
+    admissionTypeId?: number,
+  ) {
     const where: WhereOptions = {};
     const ccWhere: WhereOptions = {};
+    if (admissionTypeId) {
+      where.admissionTypeId = admissionTypeId;
+    }
 
     if (isCollegeScopedActor(actor)) {
       const allowedIds = await this.collegesService.getAssignedCollegeIdsForUser(
@@ -149,6 +156,7 @@ export class CollegeCoursesService {
     dto: CreateCollegeCourseOfferingDto,
     actor: AuthenticatedUser,
     meta: RequestMeta,
+    admissionTypeId?: number,
   ) {
     const [college, course, academicYear] = await Promise.all([
       this.collegeModel.findOne({ where: { publicId: dto.collegePublicId } }),
@@ -218,8 +226,11 @@ export class CollegeCoursesService {
         {
           collegeCourseId: cc.id,
           academicYearId: academicYear.id,
+          admissionTypeId: admissionTypeId ?? null,
           offeringStatus: targetStatus,
           capParticipation: dto.capParticipation ?? course.defaultCapParticipation,
+          isSelfFinancing: dto.isSelfFinancing ?? false,
+          sanctionedSeats: dto.sanctionedSeats ?? null,
           affiliationRequired,
           affiliationId: affiliation?.id ?? null,
           approvalStatus:
@@ -298,6 +309,12 @@ export class CollegeCoursesService {
     if (dto.capParticipation !== undefined) {
       offering.capParticipation = dto.capParticipation;
     }
+    if (dto.isSelfFinancing !== undefined) {
+      offering.isSelfFinancing = dto.isSelfFinancing;
+    }
+    if (dto.sanctionedSeats !== undefined) {
+      offering.sanctionedSeats = dto.sanctionedSeats;
+    }
     if (dto.remarks !== undefined) {
       offering.remarks = dto.remarks.trim() || null;
     }
@@ -345,6 +362,8 @@ export class CollegeCoursesService {
       publicId: o.publicId,
       offeringStatus: o.offeringStatus,
       capParticipation: o.capParticipation,
+      isSelfFinancing: Boolean(o.isSelfFinancing),
+      sanctionedSeats: o.sanctionedSeats ?? null,
       affiliationRequired: o.affiliationRequired,
       approvalStatus: o.approvalStatus,
       remarks: o.remarks,

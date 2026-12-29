@@ -7,13 +7,16 @@ import {
   Post,
   Put,
   Query,
+  Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '../../common/decorators/metadata.decorators';
 import {
   AuthenticatedUser,
   CurrentUser,
+  RequestWithContext,
 } from '../../common/decorators/current-user.decorator';
+import { resolveAdmissionContextFromRequest } from '../../common/utils/admission-context.util';
 import { PERMISSIONS } from '../../common/constants/permissions.constant';
 import { EligibilityIndexService } from './eligibility-index.service';
 import {
@@ -208,8 +211,13 @@ export class EligibilityIndexController {
   @Get('course-evaluations')
   @RequirePermissions(PERMISSIONS.COURSE_EVALUATIONS_READ)
   @ApiOperation({ summary: 'List persisted course evaluations with filters and pagination' })
-  async listEvaluations(@Query() query: QueryEvaluationsDto) {
-    return this.service.listEvaluations(query);
+  async listEvaluations(
+    @Query() query: QueryEvaluationsDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    const ctx = await resolveAdmissionContextFromRequest(req, actor);
+    return this.service.listEvaluations(query, ctx?.admissionTypeId);
   }
 
   @Get('course-evaluations/:publicId')

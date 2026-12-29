@@ -49,6 +49,7 @@ import {
 } from '../../common/decorators/current-user.decorator';
 import { PERMISSIONS } from '../../common/constants/permissions.constant';
 import { extractRequestMeta } from '../../common/utils/security.util';
+import { resolveAdmissionContextFromRequest } from '../../common/utils/admission-context.util';
 
 @ApiTags('Student Applications & Windows')
 @ApiBearerAuth()
@@ -368,8 +369,13 @@ export class ApplicationsController {
   @Get('admin/applications')
   @RequirePermissions(PERMISSIONS.APPLICATIONS_READ)
   @ResponseMessage('Applications fetched')
-  adminList(@Query() query: QueryAdminApplicationsDto) {
-    return this.service.adminListApplications(query);
+  async adminList(
+    @Query() query: QueryAdminApplicationsDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    const ctx = await resolveAdmissionContextFromRequest(req, actor);
+    return this.service.adminListApplications(query, ctx?.admissionTypeId);
   }
 
   @Get('admin/applications/export')
@@ -380,10 +386,12 @@ export class ApplicationsController {
     @Req() req: RequestWithContext,
     @Res() res: Response,
   ) {
+    const ctx = await resolveAdmissionContextFromRequest(req, actor);
     const csv = await this.service.adminExportCsv(
       query,
       actor,
       extractRequestMeta(req),
+      ctx?.admissionTypeId,
     );
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(

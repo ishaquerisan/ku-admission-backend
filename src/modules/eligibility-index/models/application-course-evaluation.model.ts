@@ -62,6 +62,12 @@ export class ApplicationCourseEvaluation extends Model<ApplicationCourseEvaluati
   @Column({ field: 'course_id', type: DataType.BIGINT.UNSIGNED, allowNull: false })
   courseId: number;
 
+  @Column({ field: 'admission_type_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
+  admissionTypeId: number | null;
+
+  @Column({ field: 'admission_cycle_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
+  admissionCycleId: number | null;
+
   @ForeignKey(() => CalculationRuleSet)
   @Column({ field: 'rule_set_id', type: DataType.BIGINT.UNSIGNED, allowNull: false })
   ruleSetId: number;

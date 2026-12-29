@@ -220,8 +220,14 @@ export class CourseEligibilityRulesService {
     return resolved;
   }
 
-  async listRules(query: QueryCourseEligibilityRulesDto) {
+  async listRules(
+    query: QueryCourseEligibilityRulesDto,
+    admissionTypeId?: number,
+  ) {
     const where: Record<string, unknown> = {};
+    if (admissionTypeId) {
+      where.admissionTypeId = admissionTypeId;
+    }
     if (query.coursePublicId) {
       const course = await this.courseModel.findOne({ where: { publicId: query.coursePublicId } });
       if (!course) return [];
@@ -265,13 +271,20 @@ export class CourseEligibilityRulesService {
     return rule;
   }
 
-  async createRule(dto: CreateCourseEligibilityRuleDto, actor: AuthenticatedUser) {
+  async createRule(
+    dto: CreateCourseEligibilityRuleDto,
+    actor: AuthenticatedUser,
+    admissionTypeId?: number,
+  ) {
     const course = await this.resolveCourse(dto.courseId, dto.coursePublicId);
 
     const validatedConditions = await this.validateConditions(dto.conditions ?? [], false);
 
     const latest = await this.ruleModel.findOne({
-      where: { courseId: course.id },
+      where: {
+        courseId: course.id,
+        ...(admissionTypeId ? { admissionTypeId } : {}),
+      },
       order: [['version', 'DESC']],
     });
     const nextVersion = latest ? latest.version + 1 : 1;
@@ -280,6 +293,7 @@ export class CourseEligibilityRulesService {
       const rule = await this.ruleModel.create(
         {
           courseId: course.id,
+          admissionTypeId: admissionTypeId ?? null,
           ruleName: dto.ruleName.trim(),
           description: dto.description?.trim() ?? null,
           version: nextVersion,

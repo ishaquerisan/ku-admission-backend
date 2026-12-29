@@ -49,6 +49,17 @@ export class ReservationCategory extends Model<ReservationCategory> {
   @Column({ field: 'is_active', type: DataType.BOOLEAN, allowNull: false })
   isActive: boolean;
 
+  @Default('SOCIAL')
+  @Column({ field: 'category_type', type: DataType.STRING(30), allowNull: false })
+  categoryType: string;
+
+  @Default('REGULAR')
+  @Column({ field: 'seat_type_default', type: DataType.STRING(20), allowNull: false })
+  seatTypeDefault: string;
+
+  @Column({ type: DataType.TEXT, allowNull: true })
+  description: string | null;
+
   @CreatedAt
   @Column({ field: 'created_at', type: DataType.DATE })
   createdAt: Date;
