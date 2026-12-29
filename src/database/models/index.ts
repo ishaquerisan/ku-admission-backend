@@ -89,6 +89,18 @@ import { SeatMatrixDetail } from '../../modules/reservation-seat-matrix/models/s
 import { SeatMatrixAdjustment } from '../../modules/reservation-seat-matrix/models/seat-matrix-adjustment.model';
 import { SeatMatrixStatusHistory } from '../../modules/reservation-seat-matrix/models/seat-matrix-status-history.model';
 import { SeatMatrixAcknowledgement } from '../../modules/reservation-seat-matrix/models/seat-matrix-acknowledgement.model';
+// Level 7 models
+import { RankListPolicySet } from '../../modules/rank-lists/models/rank-list-policy-set.model';
+import { RankListPolicyVersion } from '../../modules/rank-lists/models/rank-list-policy-version.model';
+import { RankListPolicyCategory } from '../../modules/rank-lists/models/rank-list-policy-category.model';
+import { RankListTieBreakRule } from '../../modules/rank-lists/models/rank-list-tie-break-rule.model';
+import { RankListBatch } from '../../modules/rank-lists/models/rank-list-batch.model';
+import { RankList } from '../../modules/rank-lists/models/rank-list.model';
+import { RankListEntry } from '../../modules/rank-lists/models/rank-list-entry.model';
+import { RankListExclusion } from '../../modules/rank-lists/models/rank-list-exclusion.model';
+import { RankListPublication } from '../../modules/rank-lists/models/rank-list-publication.model';
+import { RankListAdjustmentRequest } from '../../modules/rank-lists/models/rank-list-adjustment-request.model';
+import { RankListStatusHistory } from '../../modules/rank-lists/models/rank-list-status-history.model';
 
 export const ALL_MODELS = [
   // Level 1
@@ -179,4 +191,16 @@ export const ALL_MODELS = [
   SeatMatrixAdjustment,
   SeatMatrixStatusHistory,
   SeatMatrixAcknowledgement,
+  // Level 7
+  RankListPolicySet,
+  RankListPolicyVersion,
+  RankListPolicyCategory,
+  RankListTieBreakRule,
+  RankListBatch,
+  RankList,
+  RankListEntry,
+  RankListExclusion,
+  RankListPublication,
+  RankListAdjustmentRequest,
+  RankListStatusHistory,
 ];

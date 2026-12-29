@@ -31,6 +31,7 @@ import { ApplicationsModule } from './modules/applications/applications.module';
 import { EligibilityIndexModule } from './modules/eligibility-index/eligibility-index.module';
 import { AdmissionsPlatformModule } from './modules/admissions-platform/admissions-platform.module';
 import { ReservationSeatMatrixModule } from './modules/reservation-seat-matrix/reservation-seat-matrix.module';
+import { RankListsModule } from './modules/rank-lists/rank-lists.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
@@ -88,6 +89,8 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
     AdmissionsPlatformModule,
     // Level 6
     ReservationSeatMatrixModule,
+    // Level 7
+    RankListsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

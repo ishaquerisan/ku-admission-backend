@@ -19,7 +19,7 @@
     "db:migrate": "sequelize-cli db:migrate",
     "migrate": "sequelize-cli db:migrate",
     "db:migrate:undo": "sequelize-cli db:migrate:undo",
-    "db:seed": "sequelize-cli db:seed:all",
+    "seed": "sequelize-cli db:seed:all",
     "db:seed:undo": "sequelize-cli db:seed:undo:all",
     "seed:super-admin": "ts-node -r tsconfig-paths/register src/database/scripts/bootstrap-super-admin.ts"
   },
