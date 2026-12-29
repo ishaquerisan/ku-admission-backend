@@ -44,6 +44,7 @@ import { College, CollegeStatus } from '../colleges/models/college.model';
 import { Course, CourseStatus } from '../courses/models/course.model';
 import { ApplicationCourseEvaluation } from '../eligibility-index/models/application-course-evaluation.model';
 import { CourseEligibilityRulesService } from '../eligibility-index/course-eligibility-rules.service';
+import { CourseIndexRulesService } from '../eligibility-index/course-index-rules.service';
 import { StudentProfile } from '../student-profiles/models/student-profile.model';
 import { StudentAddress } from '../student-profiles/models/student-address.model';
 import { User } from '../users/models/user.model';
@@ -175,6 +176,7 @@ export class ApplicationsService {
     @InjectModel(ApplicationCourseEvaluation)
     private readonly evaluationModel: typeof ApplicationCourseEvaluation,
     private readonly courseEligibilityRulesService: CourseEligibilityRulesService,
+    private readonly courseIndexRulesService: CourseIndexRulesService,
     private readonly studentProfilesService: StudentProfilesService,
     private readonly completenessService: ApplicationsCompletenessService,
     private readonly storageService: PrivateStorageService,
@@ -303,6 +305,175 @@ export class ApplicationsService {
     });
 
     return apps.map((a) => this.serializeApplicationSummary(a));
+  }
+
+  async getOwnOptionsWithIndexMarks(actor: AuthenticatedUser) {
+    const profile = await this.studentProfileModel.findOne({
+      where: { userId: actor.id },
+    });
+    if (!profile) return [];
+
+    const apps = await this.appModel.findAll({
+      where: { studentProfileId: profile.id },
+      include: [
+        AcademicYear,
+        {
+          model: ApplicationOptionPreference,
+          include: [
+            {
+              model: CollegeCourse,
+              include: [College, Course],
+            },
+          ],
+        },
+      ],
+      order: [['createdAt', 'DESC']],
+    });
+
+    if (apps.length === 0) return [];
+
+    const appIds = apps.map((a) => a.id);
+    const evaluations = await this.evaluationModel.findAll({
+      where: {
+        applicationId: { [Op.in]: appIds },
+        isCurrent: true,
+      },
+    });
+    const evalByAppAndCourse = new Map<string, ApplicationCourseEvaluation>();
+    for (const ev of evaluations) {
+      evalByAppAndCourse.set(`${ev.applicationId}:${ev.courseId}`, ev);
+    }
+
+    const previewCache = new Map<
+      string,
+      {
+        baseIndexMark: number | null;
+        totalWeightage: number;
+        attemptDeduction: number;
+        finalIndexMark: number | null;
+      } | null
+    >();
+
+    const results = [];
+    for (const app of apps) {
+      const sortedPrefs = [...(app.optionPreferences || [])].sort(
+        (a, b) => a.priorityOrder - b.priorityOrder,
+      );
+
+      const options = [];
+      for (const pref of sortedPrefs) {
+        const cc = pref.collegeCourse;
+        const course = cc?.course ?? null;
+        const college = cc?.college ?? null;
+        if (!cc || !course || !college) continue;
+
+        const officialEval = evalByAppAndCourse.get(`${app.id}:${course.id}`);
+        if (officialEval) {
+          options.push({
+            publicId: pref.publicId,
+            priorityOrder: pref.priorityOrder,
+            collegeCoursePublicId: cc.publicId,
+            college: {
+              publicId: college.publicId,
+              collegeCode: college.collegeCode,
+              name: college.name,
+              district: college.district,
+            },
+            course: {
+              publicId: course.publicId,
+              programmeCode: course.programmeCode,
+              programmeName: course.programmeName,
+              programmeLevel: course.programmeLevel,
+            },
+            indexSource: 'OFFICIAL' as const,
+            eligibilityStatus: officialEval.eligibilityStatus,
+            calculationStatus: officialEval.calculationStatus,
+            baseIndexMark:
+              officialEval.baseIndexMark !== null
+                ? Number(officialEval.baseIndexMark)
+                : null,
+            totalWeightage: Number(officialEval.totalWeightage ?? 0),
+            attemptDeduction: Number(officialEval.attemptDeduction ?? 0),
+            finalIndexMark:
+              officialEval.finalRankingMark !== null
+                ? Number(officialEval.finalRankingMark)
+                : null,
+          });
+          continue;
+        }
+
+        const cacheKey = `${app.publicId}:${course.publicId}`;
+        if (!previewCache.has(cacheKey)) {
+          try {
+            const preview = await this.courseIndexRulesService.previewForStudent(
+              {
+                applicationPublicId: app.publicId,
+                coursePublicId: course.publicId,
+              },
+              actor,
+            );
+            previewCache.set(cacheKey, {
+              baseIndexMark:
+                preview.baseCalculation?.value !== undefined
+                  ? Number(preview.baseCalculation.value)
+                  : null,
+              totalWeightage: Number(preview.weightage?.total ?? 0),
+              attemptDeduction: Number(preview.attemptDeduction?.deduction ?? 0),
+              finalIndexMark:
+                preview.finalIndexMark !== null && preview.finalIndexMark !== undefined
+                  ? Number(preview.finalIndexMark)
+                  : null,
+            });
+          } catch {
+            previewCache.set(cacheKey, null);
+          }
+        }
+
+        const cachedPreview = previewCache.get(cacheKey);
+        options.push({
+          publicId: pref.publicId,
+          priorityOrder: pref.priorityOrder,
+          collegeCoursePublicId: cc.publicId,
+          college: {
+            publicId: college.publicId,
+            collegeCode: college.collegeCode,
+            name: college.name,
+            district: college.district,
+          },
+          course: {
+            publicId: course.publicId,
+            programmeCode: course.programmeCode,
+            programmeName: course.programmeName,
+            programmeLevel: course.programmeLevel,
+          },
+          indexSource: cachedPreview ? ('PROVISIONAL' as const) : ('PENDING' as const),
+          eligibilityStatus: 'ELIGIBLE',
+          calculationStatus: cachedPreview ? 'PREVIEW' : 'PENDING',
+          baseIndexMark: cachedPreview?.baseIndexMark ?? null,
+          totalWeightage: cachedPreview?.totalWeightage ?? 0,
+          attemptDeduction: cachedPreview?.attemptDeduction ?? 0,
+          finalIndexMark: cachedPreview?.finalIndexMark ?? null,
+        });
+      }
+
+      results.push({
+        applicationPublicId: app.publicId,
+        applicationNumber: app.applicationNumber,
+        applicationRouteCode: app.applicationRouteCode,
+        status: app.status,
+        paymentStatus: app.paymentStatus,
+        academicYear: app.academicYear
+          ? {
+              publicId: app.academicYear.publicId,
+              code: app.academicYear.code,
+              name: app.academicYear.name,
+            }
+          : null,
+        options,
+      });
+    }
+
+    return results;
   }
 
   async listReservationCategories() {

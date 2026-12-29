@@ -105,6 +105,13 @@ export class ApplicationsController {
     return this.service.listOwnApplications(actor);
   }
 
+  @Get('student/my-options-index-marks')
+  @RequirePermissions(PERMISSIONS.APPLICATIONS_READ_OWN)
+  @ResponseMessage('Applied options and index marks fetched')
+  getOwnOptionsWithIndexMarks(@CurrentUser() actor: AuthenticatedUser) {
+    return this.service.getOwnOptionsWithIndexMarks(actor);
+  }
+
   @Post('student/applications')
   @RequirePermissions(PERMISSIONS.APPLICATIONS_CREATE_OWN)
   @ResponseMessage('Application draft created')

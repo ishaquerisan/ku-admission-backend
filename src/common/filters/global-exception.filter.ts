@@ -11,6 +11,7 @@ import { RequestWithContext } from '../decorators/current-user.decorator';
 
 interface ExceptionResponseBody {
   message?: string | string[];
+  errors?: string[];
   error?: string;
   code?: string;
 }
@@ -43,6 +44,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           code = 'VALIDATION_ERROR';
         } else if (typeof body.message === 'string') {
           message = body.message;
+        }
+        if (Array.isArray(body.errors) && body.errors.length > 0) {
+          details = body.errors;
         }
         if (body.code) {
           code = body.code;

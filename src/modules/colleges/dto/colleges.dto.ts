@@ -1,7 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  IsArray,
   IsBoolean,
   IsEmail,
   IsEnum,
@@ -13,9 +12,36 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 import { CollegeStatus } from '../models/college.model';
+import { UserStatus } from '../../users/models/user.model';
+
+export class CollegeAdminAccountDto {
+  @ApiProperty({ example: 'Dr. Rajan Nair' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(150)
+  fullName: string;
+
+  @ApiProperty({ example: 'admin@brennencollege.ac.in' })
+  @IsEmail()
+  @MaxLength(191)
+  email: string;
+
+  @ApiPropertyOptional({ example: '9847012345' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  mobile?: string;
+
+  @ApiProperty({ example: 'CollegeAdmin@123' })
+  @IsString()
+  @MinLength(8, { message: 'College Admin password must be at least 8 characters.' })
+  @MaxLength(128)
+  password: string;
+}
 
 export class CreateLookupItemDto {
   @ApiProperty()
@@ -224,6 +250,14 @@ export class CreateCollegeDto {
   @IsOptional()
   @IsString()
   internalRemarks?: string;
+
+  @ApiProperty({
+    type: CollegeAdminAccountDto,
+    description: 'College Administrator login account created together with the college.',
+  })
+  @ValidateNested()
+  @Type(() => CollegeAdminAccountDto)
+  collegeAdmin: CollegeAdminAccountDto;
 }
 
 export class UpdateCollegeDto {
@@ -370,24 +404,62 @@ export class UpdateCollegeStatusDto {
   status: CollegeStatus;
 }
 
-export class CollegeStaffItemDto {
-  @ApiProperty()
+export class CreateCollegeStaffDto {
+  @ApiProperty({ example: 'Meera Krishnan' })
   @IsString()
   @IsNotEmpty()
-  userPublicId: string;
+  @MaxLength(150)
+  fullName: string;
 
-  @ApiPropertyOptional({ default: false })
+  @ApiProperty({ example: 'staff1@brennencollege.ac.in' })
+  @IsEmail()
+  @MaxLength(191)
+  email: string;
+
+  @ApiPropertyOptional({ example: '9847099999' })
   @IsOptional()
-  @IsBoolean()
-  isPrimary?: boolean;
+  @IsString()
+  @MaxLength(20)
+  mobile?: string;
+
+  @ApiProperty({ example: 'CollegeStaff@123' })
+  @IsString()
+  @MinLength(8, { message: 'Staff password must be at least 8 characters.' })
+  @MaxLength(128)
+  password: string;
 }
 
-export class AssignCollegeStaffDto {
-  @ApiProperty({ type: [CollegeStaffItemDto] })
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => CollegeStaffItemDto)
-  staff: CollegeStaffItemDto[];
+export class UpdateCollegeStaffDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(150)
+  fullName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(191)
+  email?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  mobile?: string;
+
+  @ApiPropertyOptional({ description: 'Optional new password to update staff login credentials.' })
+  @IsOptional()
+  @IsString()
+  @MinLength(8, { message: 'Staff password must be at least 8 characters.' })
+  @MaxLength(128)
+  password?: string;
+
+  @ApiPropertyOptional({ enum: [UserStatus.ACTIVE, UserStatus.INACTIVE] })
+  @IsOptional()
+  @IsEnum([UserStatus.ACTIVE, UserStatus.INACTIVE])
+  status?: UserStatus.ACTIVE | UserStatus.INACTIVE;
 }
 
 export class QueryCollegesDto {

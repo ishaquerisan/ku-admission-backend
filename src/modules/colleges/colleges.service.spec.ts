@@ -3,7 +3,7 @@ import { CollegesService } from './colleges.service';
 import { ROLE_CODES } from '../../common/constants/permissions.constant';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 
-describe('CollegesService (college scoping)', () => {
+describe('CollegesService (college scoping & staff duty)', () => {
   const collegeAdmin: AuthenticatedUser = {
     id: 10,
     publicId: 'user-col-10',
@@ -11,6 +11,16 @@ describe('CollegesService (college scoping)', () => {
     email: 'principal@college.edu',
     mobile: null,
     roles: [ROLE_CODES.COLLEGE_ADMIN],
+    permissions: ['colleges.read', 'college_staff.manage'],
+  };
+
+  const collegeStaff: AuthenticatedUser = {
+    id: 11,
+    publicId: 'user-col-11',
+    fullName: 'College Staff',
+    email: 'staff@college.edu',
+    mobile: null,
+    roles: [ROLE_CODES.COLLEGE_STAFF],
     permissions: ['colleges.read'],
   };
 
@@ -25,17 +35,22 @@ describe('CollegesService (college scoping)', () => {
   };
 
   function buildService(assignedCollegeIds: number[]) {
+    const collegeModel = {
+      findOne: jest.fn().mockResolvedValue({ id: 101, publicId: 'col-101' }),
+    };
     const userCollegeAssignmentModel = {
       findAll: jest
         .fn()
         .mockResolvedValue(assignedCollegeIds.map((collegeId) => ({ collegeId }))),
     };
     return new CollegesService(
-      {} as never,
+      collegeModel as never,
       {} as never,
       {} as never,
       {} as never,
       userCollegeAssignmentModel as never,
+      {} as never,
+      {} as never,
       {} as never,
       {} as never,
       {} as never,
@@ -62,5 +77,37 @@ describe('CollegesService (college scoping)', () => {
     await expect(
       service.assertCollegeAccess(universityAdmin, 999),
     ).resolves.toBeUndefined();
+  });
+
+  it('blocks COLLEGE_STAFF from creating staff accounts', async () => {
+    const service = buildService([101]);
+    await expect(
+      service.createCollegeStaff(
+        'col-101',
+        {
+          fullName: 'New Staff',
+          email: 'newstaff@college.edu',
+          password: 'Password@123',
+        },
+        collegeStaff,
+        { ipAddress: null, userAgent: null, requestId: null },
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('blocks UNIVERSITY_ADMIN from creating college staff (strictly COLLEGE_ADMIN duty)', async () => {
+    const service = buildService([]);
+    await expect(
+      service.createCollegeStaff(
+        'col-101',
+        {
+          fullName: 'New Staff',
+          email: 'newstaff@college.edu',
+          password: 'Password@123',
+        },
+        universityAdmin,
+        { ipAddress: null, userAgent: null, requestId: null },
+      ),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

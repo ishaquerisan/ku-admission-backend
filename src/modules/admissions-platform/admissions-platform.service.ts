@@ -38,6 +38,7 @@ import {
 } from './dto/admissions-platform.dto';
 
 const GLOBAL_ADMIN_ROLES = new Set(['SUPER_ADMIN', 'UNIVERSITY_ADMIN']);
+const COLLEGE_PORTAL_ROLES = new Set(['COLLEGE_ADMIN', 'COLLEGE_STAFF']);
 
 @Injectable()
 export class AdmissionsPlatformService {
@@ -67,6 +68,12 @@ export class AdmissionsPlatformService {
     return (actor.roles ?? []).some((r) => GLOBAL_ADMIN_ROLES.has(r));
   }
 
+  private hasUnrestrictedStreamFallback(actor: AuthenticatedUser): boolean {
+    return (actor.roles ?? []).some(
+      (r) => GLOBAL_ADMIN_ROLES.has(r) || COLLEGE_PORTAL_ROLES.has(r),
+    );
+  }
+
   /**
    * Resolves all admission types and cycles the authenticated user is permitted to access.
    * Enforces strict stream-level RBAC on the backend.
@@ -78,7 +85,7 @@ export class AdmissionsPlatformService {
     });
 
     let permittedTypes: AdmissionType[];
-    if (this.isGlobalAdmin(actor) && assignments.length === 0) {
+    if (this.hasUnrestrictedStreamFallback(actor) && assignments.length === 0) {
       permittedTypes = await this.admissionTypeModel.findAll({
         where: { isActive: true },
         order: [['displayOrder', 'ASC'], ['name', 'ASC']],
@@ -117,7 +124,7 @@ export class AdmissionsPlatformService {
     const assignments = await this.assignmentModel.findAll({
       where: { userId: actor.id },
     });
-    if (this.isGlobalAdmin(actor) && assignments.length === 0) {
+    if (this.hasUnrestrictedStreamFallback(actor) && assignments.length === 0) {
       return;
     }
     const allowed = assignments.some((a) => a.admissionTypeId === admissionTypeId);

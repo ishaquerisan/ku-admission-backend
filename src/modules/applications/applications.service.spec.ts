@@ -51,6 +51,7 @@ describe('ApplicationsService (ownership, locking, window, marks)', () => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
 
   it('denies cross-student application access', () => {

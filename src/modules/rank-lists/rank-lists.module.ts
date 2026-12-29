@@ -5,7 +5,9 @@ import { AdmissionCycle } from '../admissions-platform/models/admission-cycle.mo
 import { AcademicYear } from '../academic-years/models/academic-year.model';
 import { Course } from '../courses/models/course.model';
 import { College } from '../colleges/models/college.model';
+import { CollegeCourse } from '../college-courses/models/college-course.model';
 import { ReservationCategory } from '../applications/models/reservation-category.model';
+import { ApplicationOptionPreference } from '../applications/models/application-option-preference.model';
 import { ApplicationCourseEvaluation } from '../eligibility-index/models/application-course-evaluation.model';
 import { SeatMatrix } from '../reservation-seat-matrix/models/seat-matrix.model';
 import { RankListPolicySet } from './models/rank-list-policy-set.model';
@@ -32,7 +34,9 @@ import { RankListsController } from './rank-lists.controller';
       AcademicYear,
       Course,
       College,
+      CollegeCourse,
       ReservationCategory,
+      ApplicationOptionPreference,
       ApplicationCourseEvaluation,
       SeatMatrix,
       RankListPolicySet,

@@ -78,7 +78,7 @@ export class RankListPolicyVersion extends Model<RankListPolicyVersion> {
   @Column({ field: 'allow_provisional_claims', type: DataType.BOOLEAN, allowNull: false })
   allowProvisionalClaims: boolean;
 
-  @Default(FinalTiePolicy.SAME_RANK)
+  @Default(FinalTiePolicy.UNIVERSITY_DEFINED_FINAL_RULE)
   @Column({
     field: 'final_tie_policy',
     type: DataType.ENUM(...Object.values(FinalTiePolicy)),

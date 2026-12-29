@@ -8,28 +8,32 @@ import {
 import { InjectModel } from '@nestjs/sequelize';
 import { Op, WhereOptions } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
+import * as bcrypt from 'bcryptjs';
 import { College, CollegeStatus } from './models/college.model';
 import { CollegeType } from './models/college-type.model';
 import { ManagementType } from './models/management-type.model';
 import { MinorityType } from './models/minority-type.model';
 import { UserCollegeAssignment } from './models/user-college-assignment.model';
-import { User } from '../users/models/user.model';
+import { User, UserStatus } from '../users/models/user.model';
+import { UserRole } from '../users/models/user-role.model';
 import { Role } from '../roles/models/role.model';
 import { CollegeCourse } from '../college-courses/models/college-course.model';
 import { Course } from '../courses/models/course.model';
 import { ProgrammeCategory } from '../courses/models/programme-category.model';
 import {
-  AssignCollegeStaffDto,
   CreateCollegeDto,
+  CreateCollegeStaffDto,
   CreateLookupItemDto,
   QueryCollegesDto,
   UpdateCollegeDto,
+  UpdateCollegeStaffDto,
   UpdateCollegeStatusDto,
   UpdateLookupItemDto,
 } from './dto/colleges.dto';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditOutcome } from '../audit-logs/models/audit-log.model';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import { ROLE_CODES } from '../../common/constants/permissions.constant';
 import { isCollegeScopedActor } from '../../common/utils/college-scope.util';
 import {
   buildPaginationMeta,
@@ -46,6 +50,8 @@ export class CollegesService {
     @InjectModel(UserCollegeAssignment)
     private readonly userCollegeAssignmentModel: typeof UserCollegeAssignment,
     @InjectModel(User) private readonly userModel: typeof User,
+    @InjectModel(Role) private readonly roleModel: typeof Role,
+    @InjectModel(UserRole) private readonly userRoleModel: typeof UserRole,
     @InjectModel(CollegeCourse) private readonly collegeCourseModel: typeof CollegeCourse,
     private readonly sequelize: Sequelize,
     private readonly auditLogsService: AuditLogsService,
@@ -283,39 +289,110 @@ export class CollegesService {
       }
     }
 
-    const college = await this.collegeModel.create({
-      collegeCode: code,
-      name: dto.name.trim(),
-      shortName: dto.shortName?.trim() || null,
-      establishmentYear: dto.establishmentYear ?? null,
-      collegeTypeId: collegeType.id,
-      managementTypeId,
-      minorityStatus: Boolean(dto.minorityStatus),
-      minorityTypeId,
-      managingCommunity: dto.managingCommunity?.trim() || null,
-      institutionCategory: dto.institutionCategory?.trim() || null,
-      addressLine1: dto.addressLine1.trim(),
-      addressLine2: dto.addressLine2?.trim() || null,
-      locality: dto.locality?.trim() || null,
-      postOffice: dto.postOffice?.trim() || null,
-      pinCode: dto.pinCode.trim(),
-      district: dto.district.trim(),
-      taluk: dto.taluk?.trim() || null,
-      state: dto.state?.trim() || 'Kerala',
-      country: dto.country?.trim() || 'India',
-      officialEmail: dto.officialEmail.trim().toLowerCase(),
-      officialPhone: dto.officialPhone.trim(),
-      website: dto.website?.trim() || null,
-      principalName: dto.principalName?.trim() || null,
-      principalContact: dto.principalContact?.trim() || null,
-      participatesInCap: dto.participatesInCap ?? true,
-      hasManagementRoute: dto.hasManagementRoute ?? false,
-      hasCommunityRoute: dto.hasCommunityRoute ?? false,
-      status: dto.status ?? CollegeStatus.ACTIVE,
-      internalRemarks: dto.internalRemarks?.trim() || null,
-      createdBy: actor.id,
-      updatedBy: actor.id,
-    } as College);
+    const adminEmail = dto.collegeAdmin.email.trim().toLowerCase();
+    const adminMobile = dto.collegeAdmin.mobile?.trim() || null;
+
+    const existingEmail = await this.userModel.findOne({ where: { email: adminEmail } });
+    if (existingEmail) {
+      throw new ConflictException(
+        `College Admin email '${adminEmail}' is already registered.`,
+      );
+    }
+    if (adminMobile) {
+      const existingMobile = await this.userModel.findOne({ where: { mobile: adminMobile } });
+      if (existingMobile) {
+        throw new ConflictException(
+          `College Admin mobile '${adminMobile}' is already registered.`,
+        );
+      }
+    }
+
+    const collegeAdminRole = await this.roleModel.findOne({
+      where: { code: ROLE_CODES.COLLEGE_ADMIN },
+    });
+    if (!collegeAdminRole) {
+      throw new BadRequestException(
+        'COLLEGE_ADMIN role is not configured. Run database seeders first.',
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(dto.collegeAdmin.password, 12);
+
+    const { college, adminUser } = await this.sequelize.transaction(async (transaction) => {
+      const createdCollege = await this.collegeModel.create(
+        {
+          collegeCode: code,
+          name: dto.name.trim(),
+          shortName: dto.shortName?.trim() || null,
+          establishmentYear: dto.establishmentYear ?? null,
+          collegeTypeId: collegeType.id,
+          managementTypeId,
+          minorityStatus: Boolean(dto.minorityStatus),
+          minorityTypeId,
+          managingCommunity: dto.managingCommunity?.trim() || null,
+          institutionCategory: dto.institutionCategory?.trim() || null,
+          addressLine1: dto.addressLine1.trim(),
+          addressLine2: dto.addressLine2?.trim() || null,
+          locality: dto.locality?.trim() || null,
+          postOffice: dto.postOffice?.trim() || null,
+          pinCode: dto.pinCode.trim(),
+          district: dto.district.trim(),
+          taluk: dto.taluk?.trim() || null,
+          state: dto.state?.trim() || 'Kerala',
+          country: dto.country?.trim() || 'India',
+          officialEmail: dto.officialEmail.trim().toLowerCase(),
+          officialPhone: dto.officialPhone.trim(),
+          website: dto.website?.trim() || null,
+          principalName: dto.principalName?.trim() || null,
+          principalContact: dto.principalContact?.trim() || null,
+          participatesInCap: dto.participatesInCap ?? true,
+          hasManagementRoute: dto.hasManagementRoute ?? false,
+          hasCommunityRoute: dto.hasCommunityRoute ?? false,
+          status: dto.status ?? CollegeStatus.ACTIVE,
+          internalRemarks: dto.internalRemarks?.trim() || null,
+          createdBy: actor.id,
+          updatedBy: actor.id,
+        } as College,
+        { transaction },
+      );
+
+      const createdAdmin = await this.userModel.create(
+        {
+          fullName: dto.collegeAdmin.fullName.trim(),
+          email: adminEmail,
+          mobile: adminMobile,
+          passwordHash,
+          status: UserStatus.ACTIVE,
+          emailVerifiedAt: new Date(),
+          createdBy: actor.id,
+          updatedBy: actor.id,
+        } as User,
+        { transaction },
+      );
+
+      await this.userRoleModel.create(
+        {
+          userId: createdAdmin.id,
+          roleId: collegeAdminRole.id,
+          assignedBy: actor.id,
+          assignedAt: new Date(),
+        } as UserRole,
+        { transaction },
+      );
+
+      await this.userCollegeAssignmentModel.create(
+        {
+          userId: createdAdmin.id,
+          collegeId: createdCollege.id,
+          isPrimary: true,
+          assignedBy: actor.id,
+          assignedAt: new Date(),
+        } as UserCollegeAssignment,
+        { transaction },
+      );
+
+      return { college: createdCollege, adminUser: createdAdmin };
+    });
 
     await this.auditLogsService.log({
       actorUserId: actor.id,
@@ -324,7 +401,13 @@ export class CollegesService {
       resourceType: 'college',
       resourcePublicId: college.publicId,
       outcome: AuditOutcome.SUCCESS,
-      summary: { collegeCode: college.collegeCode, name: college.name, district: college.district },
+      summary: {
+        collegeCode: college.collegeCode,
+        name: college.name,
+        district: college.district,
+        collegeAdminPublicId: adminUser.publicId,
+        collegeAdminEmail: adminUser.email,
+      },
       meta,
     });
 
@@ -475,53 +558,244 @@ export class CollegesService {
     }));
   }
 
-  async assignCollegeStaff(
+  private assertCollegeAdminActor(actor: AuthenticatedUser): void {
+    if (!actor.roles.includes(ROLE_CODES.COLLEGE_ADMIN)) {
+      throw new ForbiddenException(
+        'Only the assigned College Administrator can create or manage College Staff accounts.',
+      );
+    }
+  }
+
+  async createCollegeStaff(
     publicId: string,
-    dto: AssignCollegeStaffDto,
+    dto: CreateCollegeStaffDto,
     actor: AuthenticatedUser,
     meta: RequestMeta,
   ) {
+    this.assertCollegeAdminActor(actor);
     const college = await this.collegeModel.findOne({ where: { publicId } });
     if (!college) throw new NotFoundException('College not found.');
+    await this.assertCollegeAccess(actor, college.id);
 
-    const userPublicIds = dto.staff.map((s) => s.userPublicId);
-    const users =
-      userPublicIds.length > 0
-        ? await this.userModel.findAll({ where: { publicId: userPublicIds } })
-        : [];
-    if (users.length !== new Set(userPublicIds).size) {
-      throw new BadRequestException('One or more specified users were not found.');
+    const email = dto.email.trim().toLowerCase();
+    const mobile = dto.mobile?.trim() || null;
+
+    const existingEmail = await this.userModel.findOne({ where: { email } });
+    if (existingEmail) {
+      throw new ConflictException(`Email '${email}' is already registered.`);
     }
-    const userMap = new Map(users.map((u) => [u.publicId, u.id]));
+    if (mobile) {
+      const existingMobile = await this.userModel.findOne({ where: { mobile } });
+      if (existingMobile) {
+        throw new ConflictException(`Mobile '${mobile}' is already registered.`);
+      }
+    }
 
-    await this.sequelize.transaction(async (transaction) => {
-      await this.userCollegeAssignmentModel.update(
-        { revokedAt: new Date() },
-        { where: { collegeId: college.id, revokedAt: null }, transaction },
+    const staffRole = await this.roleModel.findOne({
+      where: { code: ROLE_CODES.COLLEGE_STAFF },
+    });
+    if (!staffRole) {
+      throw new BadRequestException('COLLEGE_STAFF role is not configured.');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.password, 12);
+
+    const staffUser = await this.sequelize.transaction(async (transaction) => {
+      const created = await this.userModel.create(
+        {
+          fullName: dto.fullName.trim(),
+          email,
+          mobile,
+          passwordHash,
+          status: UserStatus.ACTIVE,
+          emailVerifiedAt: new Date(),
+          createdBy: actor.id,
+          updatedBy: actor.id,
+        } as User,
+        { transaction },
       );
 
-      if (dto.staff.length > 0) {
-        await this.userCollegeAssignmentModel.bulkCreate(
-          dto.staff.map((s) => ({
-            userId: userMap.get(s.userPublicId)!,
-            collegeId: college.id,
-            isPrimary: Boolean(s.isPrimary),
-            assignedBy: actor.id,
-            assignedAt: new Date(),
-          })) as UserCollegeAssignment[],
-          { transaction },
-        );
-      }
+      await this.userRoleModel.create(
+        {
+          userId: created.id,
+          roleId: staffRole.id,
+          assignedBy: actor.id,
+          assignedAt: new Date(),
+        } as UserRole,
+        { transaction },
+      );
+
+      await this.userCollegeAssignmentModel.create(
+        {
+          userId: created.id,
+          collegeId: college.id,
+          isPrimary: false,
+          assignedBy: actor.id,
+          assignedAt: new Date(),
+        } as UserCollegeAssignment,
+        { transaction },
+      );
+
+      return created;
     });
 
     await this.auditLogsService.log({
       actorUserId: actor.id,
-      action: 'COLLEGE_STAFF_ASSIGN',
+      action: 'COLLEGE_STAFF_CREATE',
       module: 'colleges',
-      resourceType: 'college',
-      resourcePublicId: college.publicId,
+      resourceType: 'user',
+      resourcePublicId: staffUser.publicId,
       outcome: AuditOutcome.SUCCESS,
-      summary: { assignedUserCount: dto.staff.length, userPublicIds },
+      summary: {
+        collegePublicId: college.publicId,
+        staffEmail: staffUser.email,
+        fullName: staffUser.fullName,
+      },
+      meta,
+    });
+
+    return this.getCollegeStaff(college.publicId, actor);
+  }
+
+  async updateCollegeStaff(
+    publicId: string,
+    userPublicId: string,
+    dto: UpdateCollegeStaffDto,
+    actor: AuthenticatedUser,
+    meta: RequestMeta,
+  ) {
+    this.assertCollegeAdminActor(actor);
+    const college = await this.collegeModel.findOne({ where: { publicId } });
+    if (!college) throw new NotFoundException('College not found.');
+    await this.assertCollegeAccess(actor, college.id);
+
+    const targetUser = await this.userModel.findOne({
+      where: { publicId: userPublicId },
+      include: [Role],
+    });
+    if (!targetUser) throw new NotFoundException('Staff user not found.');
+
+    const assignment = await this.userCollegeAssignmentModel.findOne({
+      where: { collegeId: college.id, userId: targetUser.id, revokedAt: null },
+    });
+    if (!assignment) {
+      throw new ForbiddenException('This user is not assigned to your college.');
+    }
+
+    const targetRoleCodes = (targetUser.roles || []).map((r) => r.code);
+    if (!targetRoleCodes.includes(ROLE_CODES.COLLEGE_STAFF) || assignment.isPrimary) {
+      throw new ForbiddenException(
+        'Only College Staff accounts can be modified from College Staff Management.',
+      );
+    }
+
+    if (dto.email !== undefined) {
+      const nextEmail = dto.email.trim().toLowerCase();
+      if (nextEmail !== targetUser.email) {
+        const dup = await this.userModel.findOne({
+          where: { email: nextEmail, id: { [Op.ne]: targetUser.id } },
+        });
+        if (dup) throw new ConflictException(`Email '${nextEmail}' is already in use.`);
+        targetUser.email = nextEmail;
+      }
+    }
+
+    if (dto.mobile !== undefined) {
+      const nextMobile = dto.mobile.trim() || null;
+      if (nextMobile && nextMobile !== targetUser.mobile) {
+        const dup = await this.userModel.findOne({
+          where: { mobile: nextMobile, id: { [Op.ne]: targetUser.id } },
+        });
+        if (dup) throw new ConflictException(`Mobile '${nextMobile}' is already in use.`);
+      }
+      targetUser.mobile = nextMobile;
+    }
+
+    if (dto.fullName !== undefined) {
+      targetUser.fullName = dto.fullName.trim();
+    }
+    if (dto.status !== undefined) {
+      targetUser.status = dto.status;
+    }
+    let passwordUpdated = false;
+    if (dto.password) {
+      targetUser.passwordHash = await bcrypt.hash(dto.password, 12);
+      targetUser.passwordChangedAt = new Date();
+      passwordUpdated = true;
+    }
+    targetUser.updatedBy = actor.id;
+    await targetUser.save();
+
+    await this.auditLogsService.log({
+      actorUserId: actor.id,
+      action: 'COLLEGE_STAFF_UPDATE',
+      module: 'colleges',
+      resourceType: 'user',
+      resourcePublicId: targetUser.publicId,
+      outcome: AuditOutcome.SUCCESS,
+      summary: {
+        collegePublicId: college.publicId,
+        fullName: targetUser.fullName,
+        status: targetUser.status,
+        passwordUpdated,
+      },
+      meta,
+    });
+
+    return this.getCollegeStaff(college.publicId, actor);
+  }
+
+  async removeCollegeStaff(
+    publicId: string,
+    userPublicId: string,
+    actor: AuthenticatedUser,
+    meta: RequestMeta,
+  ) {
+    this.assertCollegeAdminActor(actor);
+    const college = await this.collegeModel.findOne({ where: { publicId } });
+    if (!college) throw new NotFoundException('College not found.');
+    await this.assertCollegeAccess(actor, college.id);
+
+    const targetUser = await this.userModel.findOne({
+      where: { publicId: userPublicId },
+      include: [Role],
+    });
+    if (!targetUser) throw new NotFoundException('Staff user not found.');
+
+    const assignment = await this.userCollegeAssignmentModel.findOne({
+      where: { collegeId: college.id, userId: targetUser.id, revokedAt: null },
+    });
+    if (!assignment) {
+      throw new ForbiddenException('This user is not assigned to your college.');
+    }
+
+    const targetRoleCodes = (targetUser.roles || []).map((r) => r.code);
+    if (!targetRoleCodes.includes(ROLE_CODES.COLLEGE_STAFF) || assignment.isPrimary) {
+      throw new ForbiddenException(
+        'Only College Staff accounts can be removed from College Staff Management.',
+      );
+    }
+
+    await this.sequelize.transaction(async (transaction) => {
+      assignment.revokedAt = new Date();
+      await assignment.save({ transaction });
+
+      targetUser.status = UserStatus.INACTIVE;
+      targetUser.updatedBy = actor.id;
+      await targetUser.save({ transaction });
+    });
+
+    await this.auditLogsService.log({
+      actorUserId: actor.id,
+      action: 'COLLEGE_STAFF_REMOVE',
+      module: 'colleges',
+      resourceType: 'user',
+      resourcePublicId: targetUser.publicId,
+      outcome: AuditOutcome.SUCCESS,
+      summary: {
+        collegePublicId: college.publicId,
+        removedStaffEmail: targetUser.email,
+      },
       meta,
     });
 

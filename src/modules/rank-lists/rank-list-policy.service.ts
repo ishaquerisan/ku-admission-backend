@@ -191,7 +191,7 @@ export class RankListPolicyService {
       includeReservedInGeneral: dto.includeReservedInGeneral ?? true,
       requirePublishedSeatMatrix: dto.requirePublishedSeatMatrix ?? true,
       allowProvisionalClaims: dto.allowProvisionalClaims ?? true,
-      finalTiePolicy: dto.finalTiePolicy ?? FinalTiePolicy.SAME_RANK,
+      finalTiePolicy: dto.finalTiePolicy ?? FinalTiePolicy.UNIVERSITY_DEFINED_FINAL_RULE,
       allowStudentSelfView: dto.allowStudentSelfView ?? true,
       showScoreInPublicList: dto.showScoreInPublicList ?? true,
       sourceReference: dto.sourceReference?.trim() ?? null,

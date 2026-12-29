@@ -292,11 +292,18 @@ export class RankListsController {
   @ResponseMessage('Rank lists fetched')
   async listRankLists(
     @Query('cyclePublicId') cyclePublicId: string | undefined,
+    @Query('collegePublicId') collegePublicId: string | undefined,
+    @Query('coursePublicId') coursePublicId: string | undefined,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: RequestWithContext,
   ) {
     const ctx = await resolveAdmissionContextFromRequest(req, actor);
-    return this.rankListsService.listRankLists(ctx?.admissionTypeId, cyclePublicId);
+    return this.rankListsService.listRankLists(
+      ctx?.admissionTypeId,
+      cyclePublicId,
+      collegePublicId,
+      coursePublicId,
+    );
   }
 
   @Get('rank-lists/:rankListPublicId')

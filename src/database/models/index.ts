@@ -101,6 +101,36 @@ import { RankListExclusion } from '../../modules/rank-lists/models/rank-list-exc
 import { RankListPublication } from '../../modules/rank-lists/models/rank-list-publication.model';
 import { RankListAdjustmentRequest } from '../../modules/rank-lists/models/rank-list-adjustment-request.model';
 import { RankListStatusHistory } from '../../modules/rank-lists/models/rank-list-status-history.model';
+// Level 8 models
+import { PreferenceListVersion } from '../../modules/allotment/models/preference-list-version.model';
+import { StudentPreferenceEntry } from '../../modules/allotment/models/student-preference-entry.model';
+import { AllotmentPolicyVersion } from '../../modules/allotment/models/allotment-policy-version.model';
+import { AllotmentRound } from '../../modules/allotment/models/allotment-round.model';
+import { AllotmentRun } from '../../modules/allotment/models/allotment-run.model';
+import { AllotmentRunPhase } from '../../modules/allotment/models/allotment-run-phase.model';
+import { AllotmentResult } from '../../modules/allotment/models/allotment-result.model';
+import { StudentAllotment } from '../../modules/allotment/models/student-allotment.model';
+import { SeatPoolMovement } from '../../modules/allotment/models/seat-pool-movement.model';
+import { AllotmentPublication } from '../../modules/allotment/models/allotment-publication.model';
+// Level 9 models
+import { AdmissionFeeSchedule } from '../../modules/admission-confirmation/models/admission-fee-schedule.model';
+import { AdmissionFeeComponent } from '../../modules/admission-confirmation/models/admission-fee-component.model';
+import { AdmissionConfirmation } from '../../modules/admission-confirmation/models/admission-confirmation.model';
+import { StudentFeeAssessment } from '../../modules/admission-confirmation/models/student-fee-assessment.model';
+import { AdmissionPaymentTransaction } from '../../modules/admission-confirmation/models/admission-payment-transaction.model';
+import { AdmissionPaymentReceipt } from '../../modules/admission-confirmation/models/admission-payment-receipt.model';
+import { StudentDocumentVerification } from '../../modules/admission-confirmation/models/student-document-verification.model';
+import { DefectMemo } from '../../modules/admission-confirmation/models/defect-memo.model';
+import { DefectMemoResponse } from '../../modules/admission-confirmation/models/defect-memo-response.model';
+import { StudentJoiningEvent } from '../../modules/admission-confirmation/models/student-joining-event.model';
+import { AdmissionStatusHistory } from '../../modules/admission-confirmation/models/admission-status-history.model';
+// Level 10 — College Operations, Verification, Vacancy, Spot Admissions, TC & Section Messaging
+import { StudentTransfer } from '../../modules/college-operations/models/student-transfer.model';
+import { TransferCertificate } from '../../modules/college-operations/models/transfer-certificate.model';
+import { SpotAdmissionSession } from '../../modules/college-operations/models/spot-admission-session.model';
+import { SpotAdmissionAllocation } from '../../modules/college-operations/models/spot-admission-allocation.model';
+import { CollegeSectionConversation } from '../../modules/college-operations/models/college-section-conversation.model';
+import { CollegeSectionMessage } from '../../modules/college-operations/models/college-section-message.model';
 
 export const ALL_MODELS = [
   // Level 1
@@ -203,4 +233,34 @@ export const ALL_MODELS = [
   RankListPublication,
   RankListAdjustmentRequest,
   RankListStatusHistory,
+  // Level 8
+  PreferenceListVersion,
+  StudentPreferenceEntry,
+  AllotmentPolicyVersion,
+  AllotmentRound,
+  AllotmentRun,
+  AllotmentRunPhase,
+  AllotmentResult,
+  StudentAllotment,
+  SeatPoolMovement,
+  AllotmentPublication,
+  // Level 9
+  AdmissionFeeSchedule,
+  AdmissionFeeComponent,
+  AdmissionConfirmation,
+  StudentFeeAssessment,
+  AdmissionPaymentTransaction,
+  AdmissionPaymentReceipt,
+  StudentDocumentVerification,
+  DefectMemo,
+  DefectMemoResponse,
+  StudentJoiningEvent,
+  AdmissionStatusHistory,
+  // Level 10
+  StudentTransfer,
+  TransferCertificate,
+  SpotAdmissionSession,
+  SpotAdmissionAllocation,
+  CollegeSectionConversation,
+  CollegeSectionMessage,
 ];

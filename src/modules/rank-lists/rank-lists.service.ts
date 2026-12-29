@@ -15,6 +15,7 @@ import { College } from '../colleges/models/college.model';
 import { CollegeCourseOffering } from '../college-courses/models/college-course-offering.model';
 import { CollegeCourse } from '../college-courses/models/college-course.model';
 import { Application, ApplicationStatus } from '../applications/models/application.model';
+import { ApplicationOptionPreference } from '../applications/models/application-option-preference.model';
 import { StudentProfile } from '../student-profiles/models/student-profile.model';
 import { ApplicationAcademicRecord } from '../applications/models/application-academic-record.model';
 import { ApplicationClaim, ApplicationClaimStatus } from '../applications/models/application-claim.model';
@@ -67,6 +68,10 @@ export class RankListsService {
     private readonly cycleModel: typeof AdmissionCycle,
     @InjectModel(Course)
     private readonly courseModel: typeof Course,
+    @InjectModel(College)
+    private readonly collegeModel: typeof College,
+    @InjectModel(CollegeCourse)
+    private readonly collegeCourseModel: typeof CollegeCourse,
     @InjectModel(ApplicationCourseEvaluation)
     private readonly evaluationModel: typeof ApplicationCourseEvaluation,
     @InjectModel(SeatMatrix)
@@ -708,7 +713,12 @@ export class RankListsService {
   // LISTS, ENTRIES, CSV EXPORT & CORRECTION REQUESTS
   // =========================================================================
 
-  async listRankLists(admissionTypeId?: number, cyclePublicId?: string) {
+  async listRankLists(
+    admissionTypeId?: number,
+    cyclePublicId?: string,
+    collegePublicId?: string,
+    coursePublicId?: string,
+  ) {
     const where: Record<string, unknown> = {};
     if (admissionTypeId) where.admissionTypeId = admissionTypeId;
     if (cyclePublicId) {
@@ -717,10 +727,48 @@ export class RankListsService {
       where.admissionCycleId = cycle.id;
     }
 
+    let filterCourseId: number | null = null;
+    if (coursePublicId) {
+      const course = await this.courseModel.findOne({ where: { publicId: coursePublicId } });
+      if (!course) return [];
+      filterCourseId = course.id;
+      where.courseId = course.id;
+    }
+
+    if (collegePublicId) {
+      const college = await this.collegeModel.findOne({ where: { publicId: collegePublicId } });
+      if (!college) return [];
+
+      const ccRows = await this.collegeCourseModel.findAll({
+        where: { collegeId: college.id, isActive: true },
+        attributes: ['courseId'],
+      });
+      const offeredCourseIds = ccRows.map((cc) => cc.courseId);
+
+      if (filterCourseId !== null) {
+        if (!offeredCourseIds.includes(filterCourseId)) {
+          where.collegeId = college.id;
+        } else {
+          where[Op.or as unknown as string] = [
+            { collegeId: college.id },
+            { collegeId: null, courseId: filterCourseId },
+          ];
+        }
+      } else if (offeredCourseIds.length > 0) {
+        where[Op.or as unknown as string] = [
+          { collegeId: college.id },
+          { collegeId: null, courseId: { [Op.in]: offeredCourseIds } },
+        ];
+      } else {
+        where.collegeId = college.id;
+      }
+    }
+
     return this.rankListModel.findAll({
       where,
       include: [
         { model: Course, attributes: ['publicId', 'programmeCode', 'programmeName'] },
+        { model: College, attributes: ['publicId', 'collegeCode', 'name'] },
         { model: ReservationCategory, attributes: ['publicId', 'code', 'name'] },
         { model: AdmissionCycle, attributes: ['publicId', 'code', 'name'] },
       ],
@@ -834,6 +882,7 @@ export class RankListsService {
           where: { status: RankListStatus.PUBLISHED, isCurrent: true },
           include: [
             { model: Course, attributes: ['publicId', 'programmeCode', 'programmeName'] },
+            { model: College, attributes: ['publicId', 'collegeCode', 'name'], required: false },
             { model: ReservationCategory, attributes: ['code', 'name'] },
             { model: AdmissionCycle, attributes: ['code', 'name'] },
           ],
@@ -848,29 +897,108 @@ export class RankListsService {
               where: { userId: actor.id },
               attributes: ['fullName'],
             },
+            {
+              model: ApplicationOptionPreference,
+              required: false,
+              include: [
+                {
+                  model: CollegeCourse,
+                  attributes: ['id', 'collegeId', 'courseId'],
+                  include: [
+                    {
+                      model: College,
+                      attributes: ['publicId', 'collegeCode', 'name', 'district'],
+                    },
+                  ],
+                },
+              ],
+            },
           ],
         },
       ],
       order: [['rankPosition', 'ASC']],
     });
 
-    return entries.map((e) => ({
-      rankListPublicId: e.rankList.publicId,
-      rankListCode: e.rankList.rankListCode,
-      rankListName: e.rankList.rankListName,
-      rankListType: e.rankList.rankListType,
-      category: e.rankList.category?.code ?? 'GENERAL',
-      course: e.rankList.course,
-      cycle: e.rankList.admissionCycle,
-      applicationNumber: e.application.applicationNumber,
-      rankPosition: e.rankPosition,
-      finalIndex: Number(e.finalIndexSnapshot),
-      isTie: e.isTie,
-      entryStatus: e.entryStatus,
-      publishedAt: e.rankList.publishedAt,
-      disclaimer:
-        'Rank position indicates merit order only and does not guarantee seat allotment or admission.',
-    }));
+    // Only show rank lists corresponding to the student's applied options
+    const filteredEntries = entries.filter((e) => {
+      const prefs = e.application?.optionPreferences || [];
+      if (prefs.length === 0) return false;
+
+      const appliedCourseIds = new Set<number>();
+      const appliedCollegeCourseKeys = new Set<string>();
+      for (const pref of prefs) {
+        if (!pref.collegeCourse) continue;
+        appliedCourseIds.add(pref.collegeCourse.courseId);
+        appliedCollegeCourseKeys.add(
+          `${pref.collegeCourse.collegeId}:${pref.collegeCourse.courseId}`,
+        );
+      }
+
+      if (e.rankList.collegeId) {
+        return appliedCollegeCourseKeys.has(
+          `${e.rankList.collegeId}:${e.rankList.courseId}`,
+        );
+      }
+      return appliedCourseIds.has(e.rankList.courseId);
+    });
+
+    return filteredEntries.map((e) => {
+      const prefs = [...(e.application?.optionPreferences || [])].sort(
+        (a, b) => a.priorityOrder - b.priorityOrder,
+      );
+      const matchingColleges = prefs
+        .filter((p) => {
+          if (!p.collegeCourse || !p.collegeCourse.college) return false;
+          if (e.rankList.collegeId) {
+            return (
+              p.collegeCourse.collegeId === e.rankList.collegeId &&
+              p.collegeCourse.courseId === e.rankList.courseId
+            );
+          }
+          return p.collegeCourse.courseId === e.rankList.courseId;
+        })
+        .map((p) => ({
+          publicId: p.collegeCourse.college.publicId,
+          collegeCode: p.collegeCourse.college.collegeCode,
+          name: p.collegeCourse.college.name,
+          district: p.collegeCourse.college.district,
+          priorityOrder: p.priorityOrder,
+        }));
+
+      const primaryCollege = e.rankList.college
+        ? {
+            publicId: e.rankList.college.publicId,
+            collegeCode: e.rankList.college.collegeCode,
+            name: e.rankList.college.name,
+          }
+        : matchingColleges[0]
+          ? {
+              publicId: matchingColleges[0].publicId,
+              collegeCode: matchingColleges[0].collegeCode,
+              name: matchingColleges[0].name,
+            }
+          : null;
+
+      return {
+        rankListPublicId: e.rankList.publicId,
+        rankListCode: e.rankList.rankListCode,
+        rankListName: e.rankList.rankListName,
+        rankListType: e.rankList.rankListType,
+        category: e.rankList.category?.code ?? 'GENERAL',
+        course: e.rankList.course,
+        college: primaryCollege,
+        appliedColleges: matchingColleges,
+        cycle: e.rankList.admissionCycle,
+        applicationNumber: e.application.applicationNumber,
+        rankPosition: e.rankPosition,
+        finalIndex: Number(e.finalIndexSnapshot),
+        isTie: e.isTie,
+        entryStatus: e.entryStatus,
+        publishedAt: e.rankList.publishedAt,
+        disclaimer:
+          'Rank position indicates merit order only and does not guarantee seat allotment or admission.',
+      };
+    });
   }
 
   // =========================================================================

@@ -7,6 +7,8 @@ import { MinorityType } from './models/minority-type.model';
 import { CollegeAdmissionRoute } from './models/college-admission-route.model';
 import { UserCollegeAssignment } from './models/user-college-assignment.model';
 import { User } from '../users/models/user.model';
+import { Role } from '../roles/models/role.model';
+import { UserRole } from '../users/models/user-role.model';
 import { CollegeCourse } from '../college-courses/models/college-course.model';
 import { CollegesService } from './colleges.service';
 import { CollegesController } from './colleges.controller';
@@ -22,6 +24,8 @@ import { CollegeClassificationsController } from './college-classifications.cont
       CollegeAdmissionRoute,
       UserCollegeAssignment,
       User,
+      Role,
+      UserRole,
       CollegeCourse,
     ]),
   ],

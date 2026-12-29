@@ -41,14 +41,18 @@ export async function resolveAdmissionContextFromRequest(
     const isGlobalAdmin = actor.roles.some((r) =>
       ['SUPER_ADMIN', 'UNIVERSITY_ADMIN'].includes(r),
     );
+    const isCollegePortalUser = actor.roles.some((r) =>
+      ['COLLEGE_ADMIN', 'COLLEGE_STAFF'].includes(r),
+    );
     if (!isGlobalAdmin) {
-      const assignment = await UserAdmissionTypeAssignment.findOne({
-        where: {
-          userId: actor.id,
-          admissionTypeId: admissionType.id,
-        },
+      const userAssignments = await UserAdmissionTypeAssignment.findAll({
+        where: { userId: actor.id },
+        attributes: ['admissionTypeId'],
       });
-      if (!assignment) {
+      const hasExplicitMatch = userAssignments.some(
+        (a) => a.admissionTypeId === admissionType.id,
+      );
+      if (!hasExplicitMatch && !(isCollegePortalUser && userAssignments.length === 0)) {
         throw new ForbiddenException(
           `You do not have permission to access the '${admissionType.code}' admission stream.`,
         );

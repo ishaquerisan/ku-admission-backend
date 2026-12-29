@@ -1,21 +1,22 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
   Post,
-  Put,
   Query,
   Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CollegesService } from './colleges.service';
 import {
-  AssignCollegeStaffDto,
   CreateCollegeDto,
+  CreateCollegeStaffDto,
   QueryCollegesDto,
   UpdateCollegeDto,
+  UpdateCollegeStaffDto,
   UpdateCollegeStatusDto,
 } from './dto/colleges.dto';
 import {
@@ -121,18 +122,54 @@ export class CollegesController {
     return this.collegesService.getCollegeStaff(publicId, actor);
   }
 
-  @Put(':publicId/staff')
-  @RequirePermissions(PERMISSIONS.COLLEGE_USERS_ASSIGN)
-  @ResponseMessage('College staff assignments updated successfully')
-  assignStaff(
+  @Post(':publicId/staff')
+  @RequirePermissions(PERMISSIONS.COLLEGE_STAFF_MANAGE)
+  @ResponseMessage('College staff account created successfully')
+  createStaff(
     @Param('publicId') publicId: string,
-    @Body() dto: AssignCollegeStaffDto,
+    @Body() dto: CreateCollegeStaffDto,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: RequestWithContext,
   ) {
-    return this.collegesService.assignCollegeStaff(
+    return this.collegesService.createCollegeStaff(
       publicId,
       dto,
+      actor,
+      extractRequestMeta(req),
+    );
+  }
+
+  @Patch(':publicId/staff/:userPublicId')
+  @RequirePermissions(PERMISSIONS.COLLEGE_STAFF_MANAGE)
+  @ResponseMessage('College staff account updated successfully')
+  updateStaff(
+    @Param('publicId') publicId: string,
+    @Param('userPublicId') userPublicId: string,
+    @Body() dto: UpdateCollegeStaffDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.collegesService.updateCollegeStaff(
+      publicId,
+      userPublicId,
+      dto,
+      actor,
+      extractRequestMeta(req),
+    );
+  }
+
+  @Delete(':publicId/staff/:userPublicId')
+  @RequirePermissions(PERMISSIONS.COLLEGE_STAFF_MANAGE)
+  @ResponseMessage('College staff account removed successfully')
+  removeStaff(
+    @Param('publicId') publicId: string,
+    @Param('userPublicId') userPublicId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.collegesService.removeCollegeStaff(
+      publicId,
+      userPublicId,
       actor,
       extractRequestMeta(req),
     );
