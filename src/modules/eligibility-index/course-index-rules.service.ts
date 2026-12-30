@@ -27,6 +27,8 @@ import {
   ApplicationClaimType,
 } from '../applications/models/application-claim.model';
 import { ApplicationDocument } from '../applications/models/application-document.model';
+import { ApplicationOptionPreference } from '../applications/models/application-option-preference.model';
+import { CollegeCourse } from '../college-courses/models/college-course.model';
 import { CalculationRuleSet, RuleSetStatus } from './models/calculation-rule-set.model';
 import {
   ApplicationCourseEvaluation,
@@ -588,6 +590,10 @@ export class CourseIndexRulesService {
         },
         { model: ApplicationClaim },
         { model: ApplicationDocument },
+        {
+          model: ApplicationOptionPreference,
+          include: [{ model: CollegeCourse, attributes: ['collegeId', 'courseId'] }],
+        },
       ],
     });
     if (!app) throw new NotFoundException('Application not found.');
@@ -654,7 +660,11 @@ export class CourseIndexRulesService {
    *   Final:  finalRankingMark = Step 1 + Step 2 - Step 3
    * Stores all 3 steps separately and finalRankingMark in `application_course_evaluations`.
    */
-  async generateThreeStepBatch(dto: GenerateThreeStepIndexDto, actor: AuthenticatedUser) {
+  async generateThreeStepBatch(
+    dto: GenerateThreeStepIndexDto,
+    actor: AuthenticatedUser,
+    admissionTypeId?: number,
+  ) {
     const isAllCourses = !dto.coursePublicId || dto.coursePublicId === 'ALL';
 
     const [year, singleCourse, college] = await Promise.all([
@@ -678,7 +688,10 @@ export class CourseIndexRulesService {
       targets.push({ course: singleCourse, commonRule });
     } else {
       const activeRules = await this.ruleModel.findAll({
-        where: { status: CourseIndexRuleStatus.ACTIVE },
+        where: {
+          status: CourseIndexRuleStatus.ACTIVE,
+          ...(admissionTypeId ? { admissionTypeId } : {}),
+        },
         include: [
           { model: Course, required: true },
           { model: CourseIndexComponent, include: [{ model: AcademicSubject }] },
@@ -730,6 +743,7 @@ export class CourseIndexRulesService {
     const applications = await this.applicationModel.findAll({
       where: {
         academicYearId: year.id,
+        ...(admissionTypeId ? { admissionTypeId } : {}),
         status: {
           [Op.in]: [
             ApplicationStatus.SUBMITTED,
@@ -746,6 +760,10 @@ export class CourseIndexRulesService {
         },
         { model: ApplicationClaim },
         { model: ApplicationDocument },
+        {
+          model: ApplicationOptionPreference,
+          include: [{ model: CollegeCourse, attributes: ['collegeId', 'courseId'] }],
+        },
       ],
     });
 
@@ -757,6 +775,24 @@ export class CourseIndexRulesService {
     const maxAttemptDeduction = dto.maximumAttemptDeduction ?? 25;
     const excludeBetterment = dto.excludeBetterment !== false;
 
+    // If generating across all applied options, supersede ALL prior current evaluations for these
+    // academic-year applications so stale non-applied course evaluations are cleanly removed.
+    const allYearAppIds = applications.map((a) => a.id);
+    if (isAllCourses && allYearAppIds.length > 0) {
+      await this.evaluationModel.update(
+        {
+          isCurrent: false,
+          calculationStatus: CalculationStatus.SUPERSEDED,
+        },
+        {
+          where: {
+            applicationId: { [Op.in]: allYearAppIds },
+            isCurrent: true,
+          },
+        },
+      );
+    }
+
     let grandTotal = 0;
     let grandSuccess = 0;
     let grandReview = 0;
@@ -765,12 +801,26 @@ export class CourseIndexRulesService {
     let lastBatch: CalculationBatch | null = null;
 
     for (const { course, commonRule } of targets) {
+      // Only calculate index marks for students who actually applied for this course
+      // (and this college, if a specific college was selected)
+      const courseApplications = applications.filter((app) =>
+        (app.optionPreferences ?? []).some(
+          (opt) =>
+            opt.collegeCourse?.courseId === course.id &&
+            (!college || opt.collegeCourse?.collegeId === college.id),
+        ),
+      );
+
+      if (isAllCourses && courseApplications.length === 0) {
+        continue;
+      }
+
       const batch = await this.batchModel.create({
         academicYearId: year.id,
         courseId: course.id,
         ruleSetId: anchorRuleSet.id,
         status: CalculationBatchStatus.PROCESSING,
-        totalCount: applications.length,
+        totalCount: courseApplications.length,
         processedCount: 0,
         successCount: 0,
         failedCount: 0,
@@ -788,7 +838,7 @@ export class CourseIndexRulesService {
       const toCreate: Array<Record<string, unknown>> = [];
       const calculatedAppIds: number[] = [];
 
-      for (const app of applications) {
+      for (const app of courseApplications) {
         processedCount += 1;
         try {
           if (!app.academicRecord || !app.academicRecord.subjectMarks?.length) {
@@ -1000,6 +1050,8 @@ export class CourseIndexRulesService {
             attemptDeduction: step3Deduction,
             otherAdjustments: 0,
             finalRankingMark: finalIndexMark,
+            admissionTypeId: app.admissionTypeId ?? admissionTypeId ?? commonRule.admissionTypeId ?? null,
+            admissionCycleId: app.admissionCycleId ?? null,
             supersedesEvaluationId: null,
             calculatedBy: actor.id,
             resultSnapshot: {
@@ -1057,7 +1109,7 @@ export class CourseIndexRulesService {
           {
             where: {
               courseId: course.id,
-              applicationId: { [Op.in]: calculatedAppIds },
+              applicationId: { [Op.in]: allYearAppIds },
               isCurrent: true,
             },
           },

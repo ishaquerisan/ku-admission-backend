@@ -8,6 +8,7 @@ import { StudentProfile } from '../student-profiles/models/student-profile.model
 import { College } from '../colleges/models/college.model';
 import { Course } from '../courses/models/course.model';
 import { StudentAllotment } from '../allotment/models/student-allotment.model';
+import { AllotmentRound } from '../allotment/models/allotment-round.model';
 import { AdmissionConfirmation } from '../admission-confirmation/models/admission-confirmation.model';
 import { AdmissionPaymentTransaction } from '../admission-confirmation/models/admission-payment-transaction.model';
 import { SpotAdmissionSession } from '../college-operations/models/spot-admission-session.model';
@@ -33,6 +34,7 @@ import { SectionAdminController } from './section-admin.controller';
       College,
       Course,
       StudentAllotment,
+      AllotmentRound,
       AdmissionConfirmation,
       AdmissionPaymentTransaction,
       SpotAdmissionSession,

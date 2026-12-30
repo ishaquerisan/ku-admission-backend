@@ -22,6 +22,12 @@ import { StudentProfile, StudentGender } from '../student-profiles/models/studen
 import { College } from '../colleges/models/college.model';
 import { Course } from '../courses/models/course.model';
 import { StudentAllotment } from '../allotment/models/student-allotment.model';
+import { AllotmentRound } from '../allotment/models/allotment-round.model';
+import {
+  AllotmentRoundStatus,
+  AllotmentRoundType,
+  StudentAllotmentStatus,
+} from '../allotment/models/allotment.enums';
 import { AdmissionConfirmation } from '../admission-confirmation/models/admission-confirmation.model';
 import { AdmissionPaymentTransaction } from '../admission-confirmation/models/admission-payment-transaction.model';
 import {
@@ -105,6 +111,7 @@ export class SectionAdminService {
     @InjectModel(College) private readonly collegeModel: typeof College,
     @InjectModel(Course) private readonly courseModel: typeof Course,
     @InjectModel(StudentAllotment) private readonly allotmentModel: typeof StudentAllotment,
+    @InjectModel(AllotmentRound) private readonly allotmentRoundModel: typeof AllotmentRound,
     @InjectModel(AdmissionConfirmation)
     private readonly confirmationModel: typeof AdmissionConfirmation,
     @InjectModel(AdmissionPaymentTransaction)
@@ -1438,6 +1445,11 @@ export class SectionAdminService {
       throw new NotFoundException('No application found for your account.');
     }
 
+    const reconsiderEligibility = await this.evaluateStudentReconsiderEligibility(app.id);
+    if (!reconsiderEligibility.eligible) {
+      throw new BadRequestException(reconsiderEligibility.reason);
+    }
+
     const paidCorrectionFee = await this.applicationPaymentModel.findOne({
       where: {
         applicationId: app.id,
@@ -1525,6 +1537,97 @@ export class SectionAdminService {
 
   // ── Student Correction Fee & Post-Submission Request Hub ───────────────────
 
+  private async evaluateStudentReconsiderEligibility(applicationId: number): Promise<{
+    eligible: boolean;
+    reason: string;
+  }> {
+    const allotments = await this.allotmentModel.findAll({
+      where: { applicationId },
+      include: [{ model: AllotmentRound }],
+      order: [['allottedAt', 'DESC']],
+    });
+
+    const nonTrialAllotments = allotments.filter((a) => {
+      const rt = a.round?.roundType;
+      const rn = (a.round?.roundName || '').toLowerCase();
+      const rc = (a.round?.roundCode || '').toLowerCase();
+      return rt !== AllotmentRoundType.TRIAL && !rn.includes('trial') && !rc.includes('trial');
+    });
+
+    if (nonTrialAllotments.length === 0) {
+      return {
+        eligible: false,
+        reason:
+          'Reconsider Request is only for students who received a previous official allotment, did not join, and were skipped in the next allotment round.',
+      };
+    }
+
+    const saIds = nonTrialAllotments.map((a) => a.id);
+    const cycleIds = Array.from(new Set(nonTrialAllotments.map((a) => a.admissionCycleId)));
+
+    const [confs, publishedOfficialRounds] = await Promise.all([
+      this.confirmationModel.findAll({
+        where: { studentAllotmentId: { [Op.in]: saIds } },
+        attributes: ['studentAllotmentId', 'joiningStatus'],
+      }),
+      this.allotmentRoundModel.findAll({
+        where: {
+          admissionCycleId: { [Op.in]: cycleIds },
+          status: AllotmentRoundStatus.PUBLISHED,
+          roundType: { [Op.ne]: AllotmentRoundType.TRIAL },
+        },
+        order: [['roundNumber', 'DESC']],
+      }),
+    ]);
+
+    const confBySaId = new Map(confs.map((c) => [c.studentAllotmentId, c.joiningStatus]));
+    const latestRoundByCycle = new Map<number, AllotmentRound>();
+    for (const r of publishedOfficialRounds) {
+      if (!latestRoundByCycle.has(r.admissionCycleId)) {
+        latestRoundByCycle.set(r.admissionCycleId, r);
+      }
+    }
+
+    // If student currently has an active joined seat, they are not eligible for reconsider
+    const currentAllotment = nonTrialAllotments.find((a) => a.isCurrent) || nonTrialAllotments[0];
+    const currentJoiningStatus =
+      confBySaId.get(currentAllotment.id) ?? JoiningStatus.NOT_JOINED;
+    if (
+      currentJoiningStatus === JoiningStatus.PERMANENTLY_JOINED ||
+      currentJoiningStatus === JoiningStatus.TEMPORARILY_JOINED
+    ) {
+      return {
+        eligible: false,
+        reason:
+          'You have already joined your allotted college. Reconsider Request is only for non-joined students whose allotment chance was cancelled.',
+      };
+    }
+
+    const latestRound = latestRoundByCycle.get(currentAllotment.admissionCycleId);
+    const skippedSubsequentRound =
+      currentAllotment.isCurrent &&
+      Boolean(latestRound) &&
+      latestRound!.id !== currentAllotment.allotmentRoundId &&
+      (currentAllotment.round?.roundNumber ?? 0) < (latestRound!.roundNumber ?? 0);
+
+    const isCancelledForNonJoining =
+      currentAllotment.status === StudentAllotmentStatus.CANCELLED || skippedSubsequentRound;
+
+    if (isCancelledForNonJoining) {
+      return {
+        eligible: true,
+        reason:
+          'Your previous allotment was cancelled due to non-joining and you were skipped in the next allotment round. Pay the Correction Fee to submit a Reconsider Request.',
+      };
+    }
+
+    return {
+      eligible: false,
+      reason:
+        'Reconsider Request is only available to students whose previous official allotment was cancelled due to non-joining in the next allotment round.',
+    };
+  }
+
   async getStudentCorrectionHub(actor: AuthenticatedUser) {
     const profile = await this.profileModel.findOne({
       where: { userId: actor.id },
@@ -1537,6 +1640,11 @@ export class SectionAdminService {
           currency: 'INR',
           isPaid: false,
           payment: null,
+        },
+        reconsiderEligibility: {
+          eligible: false,
+          reason:
+            'Reconsider Request is only available to students whose previous official allotment was cancelled due to non-joining.',
         },
         reconsiderRequests: [],
         profileCorrectionRequests: [],
@@ -1556,26 +1664,33 @@ export class SectionAdminService {
           isPaid: false,
           payment: null,
         },
+        reconsiderEligibility: {
+          eligible: false,
+          reason:
+            'Reconsider Request is only available to students whose previous official allotment was cancelled due to non-joining.',
+        },
         reconsiderRequests: [],
         profileCorrectionRequests: [],
       };
     }
 
-    const paidCorrectionFee = await this.applicationPaymentModel.findOne({
-      where: {
-        applicationId: app.id,
-        feeCategory: 'CORRECTION_FEE',
-        status: PaymentTransactionStatus.SUCCESS,
-      },
-      order: [['paidAt', 'DESC']],
-    });
-
-    const reconsiderRequests = await this.listStudentReconsiderRequests(actor);
-
-    const profileCorrections = await this.correctionModel.findAll({
-      where: { applicationId: app.id },
-      order: [['createdAt', 'DESC']],
-    });
+    const [paidCorrectionFee, reconsiderEligibility, reconsiderRequests, profileCorrections] =
+      await Promise.all([
+        this.applicationPaymentModel.findOne({
+          where: {
+            applicationId: app.id,
+            feeCategory: 'CORRECTION_FEE',
+            status: PaymentTransactionStatus.SUCCESS,
+          },
+          order: [['paidAt', 'DESC']],
+        }),
+        this.evaluateStudentReconsiderEligibility(app.id),
+        this.listStudentReconsiderRequests(actor),
+        this.correctionModel.findAll({
+          where: { applicationId: app.id },
+          order: [['createdAt', 'DESC']],
+        }),
+      ]);
 
     return {
       application: {
@@ -1614,6 +1729,7 @@ export class SectionAdminService {
             }
           : null,
       },
+      reconsiderEligibility,
       reconsiderRequests,
       profileCorrectionRequests: profileCorrections.map((c) => ({
         publicId: c.publicId,
@@ -1754,6 +1870,11 @@ export class SectionAdminService {
     });
     if (!app) {
       throw new NotFoundException('No application found for your account.');
+    }
+
+    const reconsiderEligibility = await this.evaluateStudentReconsiderEligibility(app.id);
+    if (!reconsiderEligibility.eligible) {
+      throw new BadRequestException(reconsiderEligibility.reason);
     }
 
     const paidCorrectionFee = await this.applicationPaymentModel.findOne({

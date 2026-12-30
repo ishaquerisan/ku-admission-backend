@@ -35,7 +35,10 @@ import {
 } from '../section-admin/models/section-admin.enums';
 import { StudentAllotment } from '../allotment/models/student-allotment.model';
 import { AllotmentRound } from '../allotment/models/allotment-round.model';
-import { StudentAllotmentStatus } from '../allotment/models/allotment.enums';
+import {
+  AllotmentRoundType,
+  StudentAllotmentStatus,
+} from '../allotment/models/allotment.enums';
 import { AdmissionFeeSchedule } from './models/admission-fee-schedule.model';
 import { AdmissionFeeComponent } from './models/admission-fee-component.model';
 import { AdmissionConfirmation } from './models/admission-confirmation.model';
@@ -929,6 +932,11 @@ export class AdmissionConfirmationService {
       where: allotmentWhere,
       include: [
         {
+          model: AllotmentRound,
+          required: true,
+          where: { roundType: { [Op.ne]: AllotmentRoundType.TRIAL } },
+        },
+        {
           model: CollegeCourseOffering,
           required: true,
           include: [collegeCourseInclude as unknown as { model: typeof CollegeCourse; required: boolean; where?: Record<string, unknown> }],
@@ -992,13 +1000,14 @@ export class AdmissionConfirmationService {
 
     await this.syncMissingConfirmationsForAllotments(assignedIds, admissionTypeId);
 
-    return this.confirmationModel.findAll({
+    const rows = await this.confirmationModel.findAll({
       where,
       include: [
         { model: College, attributes: ['publicId', 'collegeCode', 'name'] },
         {
           model: StudentAllotment,
           include: [
+            { model: AllotmentRound, attributes: ['id', 'roundNumber', 'roundName'] },
             {
               model: CollegeCourseOffering,
               include: [{ model: CollegeCourse, include: [Course] }],
@@ -1012,6 +1021,35 @@ export class AdmissionConfirmationService {
         { model: DefectMemo, include: [DefectMemoResponse] },
       ],
       order: [['updatedAt', 'DESC']],
+    });
+
+    if (isGlobalAdmin || rows.length === 0) {
+      return rows;
+    }
+
+    // For College Login: when a newer allotment round (e.g. 2nd Allotment) is published,
+    // show only the latest round's allotted students in Verification & Joining;
+    // earlier-round permanently joined students remain in the Admitted Students list.
+    const cycleIds = Array.from(new Set(rows.map((r) => r.admissionCycleId)));
+    const latestRoundByCycle = new Map<number, number>();
+    for (const cycleId of cycleIds) {
+      const latestInCycle = await this.studentAllotmentModel.findOne({
+        where: { admissionCycleId: cycleId, isCurrent: true },
+        attributes: ['allotmentRoundId'],
+        order: [
+          ['allottedAt', 'DESC'],
+          ['id', 'DESC'],
+        ],
+      });
+      if (latestInCycle?.allotmentRoundId) {
+        latestRoundByCycle.set(cycleId, latestInCycle.allotmentRoundId);
+      }
+    }
+
+    return rows.filter((r) => {
+      const latestRoundId = latestRoundByCycle.get(r.admissionCycleId);
+      if (!latestRoundId) return true;
+      return r.studentAllotment?.allotmentRoundId === latestRoundId;
     });
   }
 

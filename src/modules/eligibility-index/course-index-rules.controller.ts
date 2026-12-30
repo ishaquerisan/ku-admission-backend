@@ -157,10 +157,12 @@ export class CourseIndexRulesController {
       'Generate 3-step Final Index Marks (Step 1 Course Rule + Step 2 Global Weightage/Location - Step 3 Attempt Deduction)',
   })
   @ResponseMessage('3-step Final Index generation batch completed')
-  generateThreeStepBatch(
+  async generateThreeStepBatch(
     @Body() dto: GenerateThreeStepIndexDto,
     @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
   ) {
-    return this.service.generateThreeStepBatch(dto, actor);
+    const ctx = await resolveAdmissionContextFromRequest(req, actor);
+    return this.service.generateThreeStepBatch(dto, actor, ctx?.admissionTypeId);
   }
 }

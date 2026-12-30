@@ -268,6 +268,16 @@ export class CollegeOperationsService {
     });
     const offeringIds = offerings.map((o) => o.id);
 
+    const latestAllotmentInCycle = await this.studentAllotmentModel.findOne({
+      where: { admissionCycleId: scope.admissionCycleId, isCurrent: true },
+      attributes: ['allotmentRoundId'],
+      order: [
+        ['allottedAt', 'DESC'],
+        ['id', 'DESC'],
+      ],
+    });
+    const latestRoundId = latestAllotmentInCycle?.allotmentRoundId ?? null;
+
     const allotments =
       offeringIds.length > 0
         ? await this.studentAllotmentModel.findAll({
@@ -275,6 +285,7 @@ export class CollegeOperationsService {
               admissionCycleId: scope.admissionCycleId,
               courseOfferingId: { [Op.in]: offeringIds },
               isCurrent: true,
+              ...(latestRoundId ? { allotmentRoundId: latestRoundId } : {}),
             },
           })
         : [];
@@ -476,11 +487,28 @@ export class CollegeOperationsService {
     }
     const offeringById = new Map(offerings.map((o) => [o.id, o]));
 
+    const isAllottedRoundOnlyView = !query.filter || query.filter === 'all';
+    let latestRoundId: number | null = null;
+    if (isAllottedRoundOnlyView) {
+      const latestAllotmentInCycle = await this.studentAllotmentModel.findOne({
+        where: { admissionCycleId: scope.admissionCycleId, isCurrent: true },
+        attributes: ['allotmentRoundId'],
+        order: [
+          ['allottedAt', 'DESC'],
+          ['id', 'DESC'],
+        ],
+      });
+      latestRoundId = latestAllotmentInCycle?.allotmentRoundId ?? null;
+    }
+
     const allotmentWhere: Record<string, unknown> = {
       admissionCycleId: scope.admissionCycleId,
       courseOfferingId: { [Op.in]: offerings.map((o) => o.id) },
       isCurrent: true,
     };
+    if (isAllottedRoundOnlyView && latestRoundId) {
+      allotmentWhere.allotmentRoundId = latestRoundId;
+    }
     if (query.poolCode) allotmentWhere.poolCode = query.poolCode;
 
     const allotments = await this.studentAllotmentModel.findAll({

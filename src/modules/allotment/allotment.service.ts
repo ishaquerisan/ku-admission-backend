@@ -250,7 +250,19 @@ export class AllotmentService {
             [Op.in]: [JoiningStatus.PERMANENTLY_JOINED, JoiningStatus.TEMPORARILY_JOINED],
           },
         },
-        include: [{ model: StudentAllotment }],
+        include: [
+          {
+            model: StudentAllotment,
+            required: true,
+            include: [
+              {
+                model: AllotmentRound,
+                required: true,
+                where: { roundType: { [Op.ne]: AllotmentRoundType.TRIAL } },
+              },
+            ],
+          },
+        ],
       }),
     ]);
 
@@ -553,18 +565,33 @@ export class AllotmentService {
       });
     }
 
-    // Load ALL prior confirmations & allotments for this cycle so the EXACT SAME unified logic
-    // handles 1st, 2nd, 3rd, Supplementary, and Special allotments without separate round code:
-    // - Permanently Joined -> seat deducted from Vacancy Seat Matrix & student excluded (locked)
-    // - Temporarily Joined -> included with priorAllotment (eligible for higher-option upgrade or retain)
-    // - Never Allotted -> included fresh (100% of students in 1st allotment)
-    // - Reconsider Approved -> included fresh (even if previously non-joined / missed payment)
-    // - Previously Allotted, NOT Joined (no Temp/Perm Join) & NO Reconsider -> excluded
-    const allCycleConfirmations = await this.confirmationModel.findAll({
-      where: { admissionCycleId: round.admissionCycleId },
-      include: [{ model: StudentAllotment }],
-      order: [['updatedAt', 'DESC']],
-    });
+    // TRIAL rounds are dummy previews only (never part of the official allotment cycle).
+    // FIRST round starts the official allotment cycle fresh (ignoring any prior TRIAL allotments).
+    // Subsequent rounds (SECOND, THIRD, SUPPLEMENTARY, SPECIAL) apply the unified vacancy &
+    // candidate eligibility logic strictly against prior NON-TRIAL official rounds.
+    const isFreshCycleStart =
+      round.roundType === AllotmentRoundType.TRIAL ||
+      round.roundType === AllotmentRoundType.FIRST;
+
+    const allCycleConfirmations = isFreshCycleStart
+      ? []
+      : await this.confirmationModel.findAll({
+          where: { admissionCycleId: round.admissionCycleId },
+          include: [
+            {
+              model: StudentAllotment,
+              required: true,
+              include: [
+                {
+                  model: AllotmentRound,
+                  required: true,
+                  where: { roundType: { [Op.ne]: AllotmentRoundType.TRIAL } },
+                },
+              ],
+            },
+          ],
+          order: [['updatedAt', 'DESC']],
+        });
 
     const permJoinedByPool = new Map<string, number>();
     const confirmationByApp = new Map<number, AdmissionConfirmation>();
@@ -693,12 +720,19 @@ export class AllotmentService {
               order: [['versionNumber', 'DESC']],
             })
           : [],
-        appIds.length > 0
+        appIds.length > 0 && !isFreshCycleStart
           ? this.studentAllotmentModel.findAll({
               where: {
                 admissionCycleId: round.admissionCycleId,
                 applicationId: { [Op.in]: appIds },
               },
+              include: [
+                {
+                  model: AllotmentRound,
+                  required: true,
+                  where: { roundType: { [Op.ne]: AllotmentRoundType.TRIAL } },
+                },
+              ],
               order: [['createdAt', 'DESC']],
             })
           : [],
@@ -1135,6 +1169,55 @@ export class AllotmentService {
         );
       }
 
+      // Cancel previous non-trial official allotments for non-joined students skipped in this round
+      if (run.round?.roundType !== AllotmentRoundType.TRIAL) {
+        const priorCurrentAllotments = await this.studentAllotmentModel.findAll({
+          where: {
+            admissionCycleId: run.admissionCycleId,
+            isCurrent: true,
+            allotmentRoundId: { [Op.ne]: run.allotmentRoundId },
+            ...(affectedAppIds.length > 0
+              ? { applicationId: { [Op.notIn]: affectedAppIds } }
+              : {}),
+          },
+          include: [{ model: AllotmentRound }],
+          transaction,
+        });
+
+        const nonTrialPrior = priorCurrentAllotments.filter(
+          (sa) => sa.round?.roundType !== AllotmentRoundType.TRIAL,
+        );
+
+        if (nonTrialPrior.length > 0) {
+          const priorSaIds = nonTrialPrior.map((sa) => sa.id);
+          const confs = await this.confirmationModel.findAll({
+            where: { studentAllotmentId: { [Op.in]: priorSaIds } },
+            attributes: ['studentAllotmentId', 'joiningStatus'],
+            transaction,
+          });
+          const joinedSaIdSet = new Set(
+            confs
+              .filter(
+                (c) =>
+                  c.joiningStatus === JoiningStatus.PERMANENTLY_JOINED ||
+                  c.joiningStatus === JoiningStatus.TEMPORARILY_JOINED,
+              )
+              .map((c) => c.studentAllotmentId),
+          );
+
+          const toCancelIds = nonTrialPrior
+            .filter((sa) => !joinedSaIdSet.has(sa.id))
+            .map((sa) => sa.id);
+
+          if (toCancelIds.length > 0) {
+            await this.studentAllotmentModel.update(
+              { status: StudentAllotmentStatus.CANCELLED },
+              { where: { id: { [Op.in]: toCancelIds } }, transaction },
+            );
+          }
+        }
+      }
+
       await run.update(
         { status: AllotmentRunStatus.PUBLISHED, publishedBy: actor.id, publishedAt: now },
         { transaction },
@@ -1262,20 +1345,91 @@ export class AllotmentService {
       order: [['allottedAt', 'DESC']],
     });
 
-    return officialAllotments.map((a) => ({
-      publicId: a.publicId,
-      roundCode: a.round?.roundCode,
-      roundName: a.round?.roundName,
-      applicationNumber: a.application?.applicationNumber,
-      collegeName: a.offering?.collegeCourse?.college?.name ?? null,
-      courseName: a.offering?.collegeCourse?.course?.programmeName ?? null,
-      allottedPriority: a.allottedPriority,
-      categoryCode: a.categoryCode,
-      seatType: a.seatType,
-      rankUsed: a.rankUsed,
-      status: a.status,
-      isCurrent: a.isCurrent,
-      allottedAt: a.allottedAt,
-    }));
+    const saIds = officialAllotments.map((a) => a.id);
+    const cycleIds = Array.from(
+      new Set(officialAllotments.map((a) => a.admissionCycleId)),
+    );
+
+    const [confirmations, publishedOfficialRounds] = await Promise.all([
+      saIds.length > 0
+        ? this.confirmationModel.findAll({
+            where: { studentAllotmentId: { [Op.in]: saIds } },
+            attributes: ['studentAllotmentId', 'joiningStatus'],
+          })
+        : Promise.resolve([]),
+      cycleIds.length > 0
+        ? this.roundModel.findAll({
+            where: {
+              admissionCycleId: { [Op.in]: cycleIds },
+              status: AllotmentRoundStatus.PUBLISHED,
+              roundType: { [Op.ne]: AllotmentRoundType.TRIAL },
+            },
+            order: [['roundNumber', 'DESC']],
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const confBySaId = new Map(
+      confirmations.map((c) => [c.studentAllotmentId, c.joiningStatus]),
+    );
+    const latestOfficialRoundByCycle = new Map<number, AllotmentRound>();
+    for (const r of publishedOfficialRounds) {
+      if (!latestOfficialRoundByCycle.has(r.admissionCycleId)) {
+        latestOfficialRoundByCycle.set(r.admissionCycleId, r);
+      }
+    }
+
+    return officialAllotments.map((a) => {
+      const roundType = a.round?.roundType ?? null;
+      const roundName = a.round?.roundName ?? null;
+      const roundCode = a.round?.roundCode ?? null;
+      const isTrial =
+        roundType === AllotmentRoundType.TRIAL ||
+        (roundName || '').toLowerCase().includes('trial') ||
+        (roundCode || '').toLowerCase().includes('trial');
+
+      const joiningStatus = confBySaId.get(a.id) ?? JoiningStatus.NOT_JOINED;
+      const isJoined =
+        joiningStatus === JoiningStatus.PERMANENTLY_JOINED ||
+        joiningStatus === JoiningStatus.TEMPORARILY_JOINED;
+      const latestOfficialRound = latestOfficialRoundByCycle.get(
+        a.admissionCycleId,
+      );
+      const skippedSubsequentOfficialRound =
+        !isTrial &&
+        a.isCurrent &&
+        !isJoined &&
+        Boolean(latestOfficialRound) &&
+        latestOfficialRound!.id !== a.allotmentRoundId &&
+        (a.round?.roundNumber ?? 0) < (latestOfficialRound!.roundNumber ?? 0);
+
+      const isCancelledForNonJoining =
+        !isTrial &&
+        (a.status === StudentAllotmentStatus.CANCELLED ||
+          skippedSubsequentOfficialRound);
+
+      return {
+        publicId: a.publicId,
+        roundNumber: a.round?.roundNumber ?? null,
+        roundCode,
+        roundName,
+        roundType,
+        isTrial,
+        isCancelledForNonJoining,
+        canApplyReconsider: isCancelledForNonJoining,
+        applicationNumber: a.application?.applicationNumber,
+        collegeName: a.offering?.collegeCourse?.college?.name ?? null,
+        courseName: a.offering?.collegeCourse?.course?.programmeName ?? null,
+        allottedPriority: a.allottedPriority,
+        categoryCode: a.categoryCode,
+        seatType: a.seatType,
+        rankUsed: a.rankUsed,
+        status: isCancelledForNonJoining
+          ? StudentAllotmentStatus.CANCELLED
+          : a.status,
+        isCurrent: a.isCurrent,
+        allottedAt: a.allottedAt,
+      };
+    });
   }
 }

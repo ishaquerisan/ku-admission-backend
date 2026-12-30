@@ -1256,10 +1256,45 @@ export class EligibilityIndexService {
     const search = query.search?.trim();
     if (search) {
       const likePattern = `%${search}%`;
-      appWhere[Op.or as unknown as string] = [
-        { applicationNumber: { [Op.like]: likePattern } },
-        { '$application.studentProfile.full_name$': { [Op.like]: likePattern } },
-      ];
+      const [byNumber, byProfile] = await Promise.all([
+        this.applicationModel.findAll({
+          where: {
+            ...appWhere,
+            applicationNumber: { [Op.like]: likePattern },
+          },
+          attributes: ['id'],
+        }),
+        this.applicationModel.findAll({
+          where: appWhere,
+          include: [
+            {
+              model: StudentProfile,
+              where: { fullName: { [Op.like]: likePattern } },
+              required: true,
+              attributes: [],
+            },
+          ],
+          attributes: ['id'],
+        }),
+      ]);
+
+      const matchingAppIds = Array.from(
+        new Set([...byNumber.map((a) => a.id), ...byProfile.map((a) => a.id)]),
+      );
+
+      if (matchingAppIds.length === 0) {
+        return {
+          data: [],
+          meta: {
+            page,
+            limit,
+            totalItems: 0,
+            totalPages: 0,
+          },
+        };
+      }
+
+      where.applicationId = { [Op.in]: matchingAppIds };
     }
 
     const { rows, count } = await this.evaluationModel.findAndCountAll({
@@ -1280,7 +1315,6 @@ export class EligibilityIndexService {
       ],
       limit,
       offset,
-      subQuery: false,
     });
 
     return {
