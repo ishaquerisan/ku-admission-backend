@@ -1,28 +1,24 @@
 'use strict';
 const crypto = require('crypto');
 
-const LEVEL_6_PERMISSIONS = [
-  ['reservation.policy.view', 'View reservation policies and versions', 'reservation'],
-  ['reservation.policy.create', 'Create reservation policy sets and versions', 'reservation'],
-  ['reservation.policy.update', 'Update draft reservation policy versions', 'reservation'],
-  ['reservation.policy.submit', 'Submit reservation policy versions for approval', 'reservation'],
-  ['reservation.policy.approve', 'Approve submitted reservation policy versions', 'reservation'],
-  ['reservation.policy.publish', 'Publish approved reservation policy versions', 'reservation'],
-  ['reservation.category.manage', 'Manage reservation categories and subcategories', 'reservation'],
-  ['reservation.conversion.manage', 'Configure vacancy conversion chains', 'reservation'],
-  ['reservation.additional_seats.manage', 'Configure over-and-above additional seat rules', 'reservation'],
-  ['seat_matrix.generate', 'Generate seat matrix previews and official batches', 'seat_matrix'],
-  ['seat_matrix.view', 'View generated seat matrices and breakdowns', 'seat_matrix'],
-  ['seat_matrix.validate', 'Validate seat matrix batches', 'seat_matrix'],
-  ['seat_matrix.submit', 'Submit seat matrix batches for approval', 'seat_matrix'],
-  ['seat_matrix.approve', 'Approve seat matrix batches', 'seat_matrix'],
-  ['seat_matrix.publish', 'Publish approved seat matrices for Level 7', 'seat_matrix'],
-  ['seat_matrix.adjust.request', 'Request controlled manual seat matrix adjustments', 'seat_matrix'],
-  ['seat_matrix.adjust.approve', 'Approve or reject manual seat matrix adjustments', 'seat_matrix'],
-  ['seat_matrix.export', 'Export seat matrix reports', 'seat_matrix'],
-  ['seat_matrix.college.view', 'View published seat matrices for assigned college', 'seat_matrix'],
-  ['seat_matrix.college.acknowledge', 'Acknowledge or report discrepancy on published matrix', 'seat_matrix'],
-  ['seat_matrix.department.view', 'View published seat matrices for university department', 'seat_matrix'],
+/**
+ * Reservation Categories, Subcategories & UG Reservation Policies Seeder (Production Core)
+ */
+
+const MAIN_CATEGORIES = [
+  { code: 'OPEN', name: 'Open Merit', rank_list_name: 'General rank list', display_order: 1 },
+  { code: 'SEBC', name: 'Socially and Educationally Backward Classes', rank_list_name: 'SEBC category rank list', display_order: 2 },
+  { code: 'SC', name: 'Scheduled Caste', rank_list_name: 'SC rank list', display_order: 3 },
+  { code: 'ST', name: 'Scheduled Tribe', rank_list_name: 'ST rank list', display_order: 4 },
+  { code: 'EWS', name: 'Economically Weaker Sections', rank_list_name: 'EWS rank list', display_order: 5 },
+];
+
+const SEBC_SUBCATEGORIES = [
+  { code: 'ETB', name: 'Ezhava / Thiyya / Billava', display_order: 1 },
+  { code: 'MU', name: 'Muslim', display_order: 2 },
+  { code: 'LC', name: 'Latin Catholic', display_order: 3 },
+  { code: 'OBX', name: 'Other Backward Christian', display_order: 4 },
+  { code: 'OBH', name: 'Other Backward Hindu', display_order: 5 },
 ];
 
 const EXTRA_CATEGORIES = [
@@ -46,22 +42,24 @@ module.exports = {
   async up(queryInterface) {
     const now = new Date();
 
-    // 1. Seed Level 6 permissions idempotently
-    for (const [code, name, moduleName] of LEVEL_6_PERMISSIONS) {
+    // 1. Seed primary reservation categories & SEBC subcategories
+    for (const cat of MAIN_CATEGORIES) {
       const [existing] = await queryInterface.sequelize.query(
-        'SELECT id FROM permissions WHERE code = ? LIMIT 1',
-        { replacements: [code] },
+        'SELECT id FROM reservation_categories WHERE code = ? LIMIT 1',
+        { replacements: [cat.code] },
       );
       if (existing.length === 0) {
-        const action = code.split('.').pop() || 'manage';
-        await queryInterface.bulkInsert('permissions', [
+        await queryInterface.bulkInsert('reservation_categories', [
           {
             public_id: crypto.randomUUID(),
-            code,
-            name,
-            module: moduleName,
-            action,
-            description: name,
+            code: cat.code,
+            name: cat.name,
+            rank_list_name: cat.rank_list_name,
+            parent_id: null,
+            display_order: cat.display_order,
+            is_active: true,
+            category_type: cat.code === 'OPEN' ? 'OPEN' : cat.code === 'EWS' ? 'ECONOMIC' : 'SOCIAL',
+            seat_type_default: cat.code === 'EWS' ? 'ADDITIONAL' : 'REGULAR',
             created_at: now,
             updated_at: now,
           },
@@ -69,43 +67,31 @@ module.exports = {
       }
     }
 
-    // Grant all Level 6 permissions to SUPER_ADMIN & UNIVERSITY_ADMIN; read/ack to COLLEGE_ADMIN/STAFF
-    const [roles] = await queryInterface.sequelize.query(
-      "SELECT id, code FROM roles WHERE code IN ('SUPER_ADMIN','UNIVERSITY_ADMIN','SECTION_STAFF','COLLEGE_ADMIN','COLLEGE_STAFF')",
+    const [sebcRows] = await queryInterface.sequelize.query(
+      "SELECT id FROM reservation_categories WHERE code = 'SEBC' LIMIT 1",
     );
-    const [perms] = await queryInterface.sequelize.query(
-      'SELECT id, code FROM permissions WHERE code IN (?)',
-      { replacements: [LEVEL_6_PERMISSIONS.map((p) => p[0])] },
-    );
-
-    for (const role of roles) {
-      for (const perm of perms) {
-        const allow =
-          role.code === 'SUPER_ADMIN' ||
-          role.code === 'UNIVERSITY_ADMIN' ||
-          (role.code === 'SECTION_STAFF' &&
-            [
-              'reservation.policy.view',
-              'reservation.policy.create',
-              'reservation.policy.update',
-              'reservation.policy.submit',
-              'seat_matrix.view',
-              'seat_matrix.generate',
-              'seat_matrix.validate',
-              'seat_matrix.submit',
-              'seat_matrix.adjust.request',
-            ].includes(perm.code)) ||
-          ((role.code === 'COLLEGE_ADMIN' || role.code === 'COLLEGE_STAFF') &&
-            ['seat_matrix.college.view', 'seat_matrix.college.acknowledge'].includes(perm.code));
-
-        if (!allow) continue;
-        const [exists] = await queryInterface.sequelize.query(
-          'SELECT id FROM role_permissions WHERE role_id = ? AND permission_id = ? LIMIT 1',
-          { replacements: [role.id, perm.id] },
+    if (sebcRows.length > 0) {
+      const sebcId = sebcRows[0].id;
+      for (const sub of SEBC_SUBCATEGORIES) {
+        const [existing] = await queryInterface.sequelize.query(
+          'SELECT id FROM reservation_categories WHERE code = ? LIMIT 1',
+          { replacements: [sub.code] },
         );
-        if (exists.length === 0) {
-          await queryInterface.bulkInsert('role_permissions', [
-            { role_id: role.id, permission_id: perm.id, assigned_at: now },
+        if (existing.length === 0) {
+          await queryInterface.bulkInsert('reservation_categories', [
+            {
+              public_id: crypto.randomUUID(),
+              code: sub.code,
+              name: sub.name,
+              rank_list_name: 'SEBC category rank list',
+              parent_id: sebcId,
+              display_order: sub.display_order,
+              is_active: true,
+              category_type: 'SOCIAL',
+              seat_type_default: 'REGULAR',
+              created_at: now,
+              updated_at: now,
+            },
           ]);
         }
       }

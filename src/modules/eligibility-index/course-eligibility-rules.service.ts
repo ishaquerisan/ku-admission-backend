@@ -53,8 +53,6 @@ export class CourseEligibilityRulesService {
     private readonly courseModel: typeof Course,
     @InjectModel(EducationBoard)
     private readonly boardModel: typeof EducationBoard,
-    @InjectModel(AcademicStream)
-    private readonly streamModel: typeof AcademicStream,
     @InjectModel(AcademicSubject)
     private readonly subjectModel: typeof AcademicSubject,
     @InjectModel(BoardStream)

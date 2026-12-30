@@ -17,6 +17,7 @@ module.exports = {
       official_website: { type: Sequelize.STRING(255), allowNull: true },
       recognition_status: { type: Sequelize.ENUM('PENDING_VERIFICATION', 'RECOGNISED', 'EQUIVALENCY_REQUIRED', 'NOT_RECOGNISED'), allowNull: false, defaultValue: 'PENDING_VERIFICATION' },
       is_recognised_for_admission: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false },
+      maximum_subject_count: { type: Sequelize.TINYINT.UNSIGNED, allowNull: false, defaultValue: 6 },
       status: { type: Sequelize.ENUM('DRAFT', 'ACTIVE', 'INACTIVE', 'UNDER_REVIEW'), allowNull: false, defaultValue: 'DRAFT' },
       official_reference: { type: Sequelize.STRING(255), allowNull: true },
       remarks: { type: Sequelize.TEXT, allowNull: true },

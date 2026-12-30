@@ -29,7 +29,6 @@ export class StudentProfilesService {
     private readonly profileModel: typeof StudentProfile,
     @InjectModel(StudentAddress)
     private readonly addressModel: typeof StudentAddress,
-    @InjectModel(User) private readonly userModel: typeof User,
     private readonly sequelize: Sequelize,
     private readonly auditLogsService: AuditLogsService,
   ) {}

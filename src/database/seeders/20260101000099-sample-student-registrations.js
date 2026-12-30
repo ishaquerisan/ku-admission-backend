@@ -6,25 +6,25 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 
 /**
- * Sample 100 Complete Student Registrations Seeder
+ * SAMPLE DATA ONLY — Safe to DELETE before Production deployment!
+ *
+ * Sample 200 Complete & Paid Student Registrations Seeder
  * Target Window: application_window_configs.public_id = '84318286-6321-4a5a-a7bb-3da489790449'
  *
- * Seeds (idempotently, inside a transaction) 100 complete student registrations across:
+ * Seeds (idempotently, inside a transaction) 200 complete student registrations across:
  *   - All reservation categories (OPEN, SEBC-ETB, SEBC-MU, SEBC-LC, SEBC-OBX, SEBC-OBH, SC, ST, EWS)
  *   - Diverse weightage & special category claims (NSS, NCC, SPC, SCOUTS_GUIDES, PWD, SPORTS, ARTS)
  *   - All 4 active Education Boards (KERALA_DHSE, KERALA_VHSE, CBSE, CISCE_ISC)
  *   - All Academic Streams (Science, Commerce, Humanities, Vocational)
- *   - Varied Kerala districts, schools, genders, DOBs, marks (58%–98%), attempts, and payment methods
- *   - Full linked records: users, user_roles, student_profiles, student_addresses (communication & permanent),
+ *   - Full linked records: users, user_roles, student_profiles, student_addresses,
  *     applications (COMPLETED / PAID / 100%), application_academic_records, application_subject_marks,
- *     application_claims, application_documents (PHOTO & SIGNATURE with real JPEG files on disk),
- *     application_option_preferences (3–6 stream-appropriate college-course options),
- *     application_declarations, application_payments (SC/ST ₹150, General ₹400),
+ *     application_claims, application_documents, application_option_preferences,
+ *     application_declarations, application_payments (SUCCESS — SC/ST ₹150, General ₹400),
  *     application_status_history, and student_notifications.
  */
 
 const TARGET_WINDOW_PUBLIC_ID = '84318286-6321-4a5a-a7bb-3da489790449';
-const TOTAL_STUDENTS = 100;
+const TOTAL_STUDENTS = 200;
 
 // Deterministic PRNG (Mulberry32) so seeded sample data is varied yet reproducible
 function createRng(seed) {
@@ -310,17 +310,71 @@ module.exports = {
     const transaction = await queryInterface.sequelize.transaction();
 
     try {
-      // 1. Resolve target application window config
-      const [windows] = await queryInterface.sequelize.query(
+      // 1. Resolve target application window config (auto-create default UG FYUGP window on fresh DB)
+      let [windows] = await queryInterface.sequelize.query(
         'SELECT * FROM application_window_configs WHERE public_id = :pubId LIMIT 1',
         { replacements: { pubId: TARGET_WINDOW_PUBLIC_ID }, transaction },
       );
       if (windows.length === 0) {
-        throw new Error(
-          `Application window config '${TARGET_WINDOW_PUBLIC_ID}' not found.`,
+        const [existingAny] = await queryInterface.sequelize.query(
+          "SELECT * FROM application_window_configs WHERE status = 'OPEN' ORDER BY id DESC LIMIT 1",
+          { transaction },
         );
+        if (existingAny.length > 0) {
+          windows = existingAny;
+        } else {
+          const [ayRows] = await queryInterface.sequelize.query(
+            "SELECT id FROM academic_years ORDER BY is_current DESC, CASE WHEN status = 'ACTIVE' THEN 0 ELSE 1 END, id DESC LIMIT 1",
+            { transaction },
+          );
+          if (ayRows.length === 0) {
+            throw new Error('No academic year found. Run core seeders first.');
+          }
+          const nowTs = new Date();
+          await queryInterface.bulkInsert(
+            'application_window_configs',
+            [
+              {
+                public_id: TARGET_WINDOW_PUBLIC_ID,
+                academic_year_id: ayRows[0].id,
+                application_route_code: 'CAP_FYUGP',
+                route_name: 'Centralised Allotment Process (FYUGP)',
+                opens_at: new Date('2026-05-01T00:00:00Z'),
+                closes_at: new Date('2026-08-31T23:59:59Z'),
+                status: 'OPEN',
+                allow_new_applications: true,
+                allow_draft_edits_after_close: false,
+                allow_submissions_after_close: false,
+                payment_required: true,
+                declaration_version: 'v1.0',
+                declaration_text: 'I hereby declare that all particulars furnished in this application are true and correct.',
+                configuration_version: 1,
+                published_at: nowTs,
+                created_at: nowTs,
+                updated_at: nowTs,
+              },
+            ],
+            { transaction },
+          );
+          [windows] = await queryInterface.sequelize.query(
+            'SELECT * FROM application_window_configs WHERE public_id = :pubId LIMIT 1',
+            { replacements: { pubId: TARGET_WINDOW_PUBLIC_ID }, transaction },
+          );
+        }
       }
       const win = windows[0];
+
+      // Resolve UG admission_type & admission_cycle for multi-admission scope
+      const [ugTypeRows] = await queryInterface.sequelize.query(
+        "SELECT id FROM admission_types WHERE code = 'UG' LIMIT 1",
+        { transaction },
+      );
+      const ugAdmissionTypeId = ugTypeRows.length > 0 ? ugTypeRows[0].id : null;
+      const [ugCycleRows] = await queryInterface.sequelize.query(
+        'SELECT id FROM admission_cycles WHERE admission_type_id = :tid AND academic_year_id = :ayId LIMIT 1',
+        { replacements: { tid: ugAdmissionTypeId || 0, ayId: win.academic_year_id }, transaction },
+      );
+      const ugAdmissionCycleId = ugCycleRows.length > 0 ? ugCycleRows[0].id : null;
 
       // 2. Resolve STUDENT role
       const [studentRoles] = await queryInterface.sequelize.query(
@@ -406,7 +460,7 @@ module.exports = {
         [boardSchedule[i], boardSchedule[j]] = [boardSchedule[j], boardSchedule[i]];
       }
 
-      // 6. Seed 100 complete student registrations
+      // 6. Seed 200 complete & paid student registrations
       for (let idx = 0; idx < TOTAL_STUDENTS; idx++) {
         const seq = idx + 1;
         const seqPad = String(seq).padStart(3, '0');
@@ -593,6 +647,8 @@ module.exports = {
               declaration_accepted_at: submittedAt,
               declaration_version: win.declaration_version || 'v1.0',
               submitted_snapshot_version: 9,
+              admission_type_id: ugAdmissionTypeId,
+              admission_cycle_id: ugAdmissionCycleId,
               created_by: userId,
               updated_by: userId,
               created_at: submittedAt,

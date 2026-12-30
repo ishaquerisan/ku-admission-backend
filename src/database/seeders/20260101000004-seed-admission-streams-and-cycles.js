@@ -2,22 +2,9 @@
 
 const crypto = require('crypto');
 
-const LEVEL_5_5_PERMISSIONS = [
-  { code: 'admission_types.read', name: 'View Admission Streams/Types', module: 'admissions_platform', action: 'read' },
-  { code: 'admission_types.manage', name: 'Manage Admission Streams/Types', module: 'admissions_platform', action: 'manage' },
-  { code: 'programme_structures.read', name: 'View Programme Structures', module: 'admissions_platform', action: 'read' },
-  { code: 'programme_structures.manage', name: 'Manage Programme Structures', module: 'admissions_platform', action: 'manage' },
-  { code: 'admission_cycles.read', name: 'View Admission Cycles', module: 'admissions_platform', action: 'read' },
-  { code: 'admission_cycles.manage', name: 'Manage Admission Cycles', module: 'admissions_platform', action: 'manage' },
-  { code: 'qualification_types.read', name: 'View Qualification Types', module: 'admissions_platform', action: 'read' },
-  { code: 'qualification_types.manage', name: 'Manage Qualification Types', module: 'admissions_platform', action: 'manage' },
-  { code: 'stream_forms.read', name: 'View Stream Form Configurations', module: 'admissions_platform', action: 'read' },
-  { code: 'stream_forms.manage', name: 'Manage Stream Form Configurations', module: 'admissions_platform', action: 'manage' },
-  { code: 'ranking_policies.read', name: 'View Stream Ranking Policies', module: 'admissions_platform', action: 'read' },
-  { code: 'ranking_policies.manage', name: 'Manage Stream Ranking Policies', module: 'admissions_platform', action: 'manage' },
-  { code: 'ranking_policies.publish', name: 'Publish Stream Ranking Policies', module: 'admissions_platform', action: 'publish' },
-  { code: 'admission_context.switch', name: 'Switch Active Admission Stream Context', module: 'admissions_platform', action: 'switch' },
-];
+/**
+ * Admission Streams, Programme Structures, Qualification Types & Default Cycles (Production Core)
+ */
 
 const ADMISSION_TYPES = [
   {
@@ -71,70 +58,12 @@ const QUALIFICATION_TYPES = [
   { code: 'EQUIVALENT', name: 'Recognised Equivalent Qualification', level: 'OTHER', result_format: 'CONSOLIDATED' },
 ];
 
+/** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface) {
     const now = new Date();
 
-    // 1. Seed Level 5.5 permissions & assign to admin roles
-    for (const perm of LEVEL_5_5_PERMISSIONS) {
-      const [existing] = await queryInterface.sequelize.query(
-        'SELECT id FROM permissions WHERE code = :code LIMIT 1',
-        { replacements: { code: perm.code } },
-      );
-      if (existing.length === 0) {
-        await queryInterface.bulkInsert('permissions', [
-          {
-            public_id: crypto.randomUUID(),
-            name: perm.name,
-            code: perm.code,
-            module: perm.module,
-            action: perm.action,
-            description: perm.name,
-            created_at: now,
-            updated_at: now,
-          },
-        ]);
-      }
-    }
-
-    const [roles] = await queryInterface.sequelize.query('SELECT id, code FROM roles');
-    const [perms] = await queryInterface.sequelize.query('SELECT id, code FROM permissions');
-    const roleMap = new Map(roles.map((r) => [r.code, r.id]));
-    const permMap = new Map(perms.map((p) => [p.code, p.id]));
-
-    const rolePerms = {
-      SUPER_ADMIN: LEVEL_5_5_PERMISSIONS.map((p) => p.code),
-      UNIVERSITY_ADMIN: LEVEL_5_5_PERMISSIONS.map((p) => p.code),
-      SECTION_STAFF: [
-        'admission_types.read',
-        'programme_structures.read',
-        'admission_cycles.read',
-        'qualification_types.read',
-        'stream_forms.read',
-        'ranking_policies.read',
-        'admission_context.switch',
-      ],
-    };
-
-    for (const [roleCode, codes] of Object.entries(rolePerms)) {
-      const roleId = roleMap.get(roleCode);
-      if (!roleId) continue;
-      for (const permCode of codes) {
-        const permId = permMap.get(permCode);
-        if (!permId) continue;
-        const [exists] = await queryInterface.sequelize.query(
-          'SELECT id FROM role_permissions WHERE role_id = :roleId AND permission_id = :permId LIMIT 1',
-          { replacements: { roleId, permId } },
-        );
-        if (exists.length === 0) {
-          await queryInterface.bulkInsert('role_permissions', [
-            { role_id: roleId, permission_id: permId, assigned_at: now },
-          ]);
-        }
-      }
-    }
-
-    // 2. Seed Admission Types
+    // 1. Seed Admission Types
     for (const at of ADMISSION_TYPES) {
       const [exists] = await queryInterface.sequelize.query(
         'SELECT id FROM admission_types WHERE code = :code LIMIT 1',
@@ -147,7 +76,7 @@ module.exports = {
       }
     }
 
-    // 3. Seed Programme Structures
+    // 2. Seed Programme Structures
     for (const ps of PROGRAMME_STRUCTURES) {
       const [exists] = await queryInterface.sequelize.query(
         'SELECT id FROM programme_structures WHERE code = :code LIMIT 1',
@@ -160,7 +89,7 @@ module.exports = {
       }
     }
 
-    // 4. Seed Qualification Types
+    // 3. Seed Qualification Types
     for (const qt of QUALIFICATION_TYPES) {
       const [exists] = await queryInterface.sequelize.query(
         'SELECT id FROM qualification_types WHERE code = :code LIMIT 1',
@@ -173,7 +102,7 @@ module.exports = {
       }
     }
 
-    // 5. Map Admission Types <-> Programme Structures & Qualification Types
+    // 4. Map Admission Types <-> Programme Structures & Qualification Types
     const [typeRows] = await queryInterface.sequelize.query('SELECT id, code FROM admission_types');
     const [structRows] = await queryInterface.sequelize.query('SELECT id, code FROM programme_structures');
     const [qualRows] = await queryInterface.sequelize.query('SELECT id, code FROM qualification_types');
@@ -227,41 +156,40 @@ module.exports = {
       }
     }
 
-    // 6. Safely backfill existing UG records where admission_type_id IS NULL (never touches PG/BED/PG_DEPT)
+    // 5. Ensure default UG Admission Cycle exists for active academic year
+    const [years] = await queryInterface.sequelize.query(
+      "SELECT id, code, name FROM academic_years ORDER BY is_current DESC, CASE WHEN status = 'ACTIVE' THEN 0 ELSE 1 END, id DESC LIMIT 1",
+    );
     const ugTypeId = typeMap.get('UG');
-    const fyugpStructId = structMap.get('FYUGP');
-    if (ugTypeId) {
-      await queryInterface.sequelize.query(
-        'UPDATE applications SET admission_type_id = :ugTypeId WHERE admission_type_id IS NULL',
-        { replacements: { ugTypeId } },
+    if (years.length > 0 && ugTypeId) {
+      const ay = years[0];
+      const cycleCode = `UG-${ay.code}`;
+      const [existingCycle] = await queryInterface.sequelize.query(
+        'SELECT id FROM admission_cycles WHERE code = :code LIMIT 1',
+        { replacements: { code: cycleCode } },
       );
-      await queryInterface.sequelize.query(
-        'UPDATE course_eligibility_rules SET admission_type_id = :ugTypeId WHERE admission_type_id IS NULL',
-        { replacements: { ugTypeId } },
-      );
-      await queryInterface.sequelize.query(
-        'UPDATE course_index_rules SET admission_type_id = :ugTypeId WHERE admission_type_id IS NULL',
-        { replacements: { ugTypeId } },
-      );
-      await queryInterface.sequelize.query(
-        'UPDATE application_course_evaluations SET admission_type_id = :ugTypeId WHERE admission_type_id IS NULL',
-        { replacements: { ugTypeId } },
-      );
-      if (fyugpStructId) {
-        await queryInterface.sequelize.query(
-          'UPDATE college_course_offerings SET admission_type_id = :ugTypeId, programme_structure_id = :fyugpStructId WHERE admission_type_id IS NULL',
-          { replacements: { ugTypeId, fyugpStructId } },
-        );
+      if (existingCycle.length === 0) {
+        await queryInterface.bulkInsert('admission_cycles', [
+          {
+            public_id: crypto.randomUUID(),
+            admission_type_id: ugTypeId,
+            academic_year_id: ay.id,
+            code: cycleCode,
+            name: `UG Admission ${ay.name}`,
+            description: `Centralised UG (FYUGP) Admission Cycle for ${ay.name}.`,
+            status: 'OPEN',
+            application_starts_at: new Date('2026-05-01T00:00:00Z'),
+            application_ends_at: new Date('2026-08-31T23:59:59Z'),
+            configuration_version: 1,
+            created_at: now,
+            updated_at: now,
+          },
+        ]);
       }
     }
   },
 
-  async down(queryInterface) {
-    const codes = LEVEL_5_5_PERMISSIONS.map((p) => p.code);
-    await queryInterface.sequelize.query(
-      'DELETE rp FROM role_permissions rp INNER JOIN permissions p ON p.id = rp.permission_id WHERE p.code IN (:codes)',
-      { replacements: { codes } },
-    );
-    await queryInterface.bulkDelete('permissions', { code: codes });
+  async down() {
+    // Non-destructive rollback for core admission streams
   },
 };

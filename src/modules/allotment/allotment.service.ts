@@ -80,8 +80,6 @@ export class AllotmentService {
   constructor(
     @InjectModel(AdmissionCycle)
     private readonly cycleModel: typeof AdmissionCycle,
-    @InjectModel(CollegeCourseOffering)
-    private readonly offeringModel: typeof CollegeCourseOffering,
     @InjectModel(Application)
     private readonly appModel: typeof Application,
     @InjectModel(SeatMatrix)

@@ -1,96 +1,16 @@
 'use strict';
 const crypto = require('crypto');
 
-const LEVEL_7_PERMISSIONS = [
-  ['rank_list.policy.view', 'View rank list policies and tie-break rules', 'rank_lists'],
-  ['rank_list.policy.create', 'Create rank list policy sets and versions', 'rank_lists'],
-  ['rank_list.policy.update', 'Update draft rank list policy versions', 'rank_lists'],
-  ['rank_list.policy.submit', 'Submit rank list policy versions for approval', 'rank_lists'],
-  ['rank_list.policy.approve', 'Approve submitted rank list policy versions', 'rank_lists'],
-  ['rank_list.policy.publish', 'Publish approved rank list policy versions', 'rank_lists'],
-  ['rank_list.generate.preview', 'Generate preview rank list batches', 'rank_lists'],
-  ['rank_list.generate.official', 'Generate official rank list batches', 'rank_lists'],
-  ['rank_list.view', 'View generated rank lists and validation reports', 'rank_lists'],
-  ['rank_list.view_candidate_details', 'View candidate tie-break and claim snapshots in rank lists', 'rank_lists'],
-  ['rank_list.validate', 'Validate rank list batches', 'rank_lists'],
-  ['rank_list.submit', 'Submit rank list batches for approval', 'rank_lists'],
-  ['rank_list.approve', 'Approve submitted rank list batches', 'rank_lists'],
-  ['rank_list.reject', 'Reject or return rank list batches for correction', 'rank_lists'],
-  ['rank_list.publish', 'Publish approved rank list batches', 'rank_lists'],
-  ['rank_list.correction.request', 'Request rank list entry corrections', 'rank_lists'],
-  ['rank_list.correction.approve', 'Approve or reject rank list correction requests', 'rank_lists'],
-  ['rank_list.export', 'Export rank lists to CSV/reports', 'rank_lists'],
-  ['rank_list.student.view', 'View own published rank positions', 'rank_lists'],
-];
+/**
+ * Default UG Rank List Policy Seeder (Production Core)
+ */
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface) {
     const now = new Date();
 
-    // 1. Seed Level 7 permissions idempotently
-    for (const [code, name, moduleName] of LEVEL_7_PERMISSIONS) {
-      const [existing] = await queryInterface.sequelize.query(
-        'SELECT id FROM permissions WHERE code = ? LIMIT 1',
-        { replacements: [code] },
-      );
-      if (existing.length === 0) {
-        const action = code.split('.').pop() || 'manage';
-        await queryInterface.bulkInsert('permissions', [
-          {
-            public_id: crypto.randomUUID(),
-            code,
-            name,
-            module: moduleName,
-            action,
-            description: name,
-            created_at: now,
-            updated_at: now,
-          },
-        ]);
-      }
-    }
-
-    const [roles] = await queryInterface.sequelize.query(
-      "SELECT id, code FROM roles WHERE code IN ('SUPER_ADMIN','UNIVERSITY_ADMIN','SECTION_STAFF','STUDENT')",
-    );
-    const [perms] = await queryInterface.sequelize.query(
-      'SELECT id, code FROM permissions WHERE code IN (?)',
-      { replacements: [LEVEL_7_PERMISSIONS.map((p) => p[0])] },
-    );
-
-    for (const role of roles) {
-      for (const perm of perms) {
-        const allow =
-          role.code === 'SUPER_ADMIN' ||
-          role.code === 'UNIVERSITY_ADMIN' ||
-          (role.code === 'SECTION_STAFF' &&
-            [
-              'rank_list.policy.view',
-              'rank_list.generate.preview',
-              'rank_list.view',
-              'rank_list.view_candidate_details',
-              'rank_list.validate',
-              'rank_list.submit',
-              'rank_list.correction.request',
-              'rank_list.export',
-            ].includes(perm.code)) ||
-          (role.code === 'STUDENT' && perm.code === 'rank_list.student.view');
-
-        if (!allow) continue;
-        const [exists] = await queryInterface.sequelize.query(
-          'SELECT id FROM role_permissions WHERE role_id = ? AND permission_id = ? LIMIT 1',
-          { replacements: [role.id, perm.id] },
-        );
-        if (exists.length === 0) {
-          await queryInterface.bulkInsert('role_permissions', [
-            { role_id: role.id, permission_id: perm.id, assigned_at: now },
-          ]);
-        }
-      }
-    }
-
-    // 2. Seed one DRAFT UG Ranking Policy Set template (never auto-published, never copied to PG/BED/PG_DEPT)
+    // Seed one DRAFT UG Ranking Policy Set template (never auto-published, never copied to PG/BED/PG_DEPT)
     const [ugRows] = await queryInterface.sequelize.query(
       "SELECT id FROM admission_types WHERE code = 'UG' LIMIT 1",
     );

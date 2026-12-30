@@ -86,8 +86,6 @@ export class AdmissionConfirmationService {
     private readonly cycleModel: typeof AdmissionCycle,
     @InjectModel(StudentAllotment)
     private readonly studentAllotmentModel: typeof StudentAllotment,
-    @InjectModel(Application)
-    private readonly appModel: typeof Application,
     @InjectModel(StudentNotification)
     private readonly notificationModel: typeof StudentNotification,
     @InjectModel(SectionAdmissionMemo)

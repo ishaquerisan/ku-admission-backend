@@ -1,23 +1,48 @@
 'use strict';
 
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 
 /**
- * Sample 10 Different Types of Colleges & College-Course Setup Seeder
+ * SAMPLE DATA ONLY — Safe to DELETE before Production deployment!
  *
- * Seeds (idempotently, inside a transaction):
- *   1. 10 distinct Kannur University affiliated colleges spanning all college types
- *      (GOVERNMENT, AIDED, UNAIDED, GOVT_EDU_INST), all management types
- *      (STATE_GOVT, PRIVATE_TRUST, CORPORATE_EDU, QUASI_GOVT), minority and
- *      non-minority statuses (MUSLIM, CHRISTIAN, OTHER_MINORITY), and districts
- *      (Kannur, Kasaragod, Wayanad).
- *   2. College admission routes (`college_admission_routes`) for CAP / MANAGEMENT / COMMUNITY.
- *   3. Verified university affiliations (`affiliations`) for each college.
- *   4. College-course mappings (`college_courses`) using official KU UG programme codes.
- *   5. Active, approved annual offerings (`college_course_offerings`) for the active/latest academic year.
- *   6. Approved sanctioned intake records (`course_intakes`) for every offering.
+ * Consolidated Sample Colleges, Courses, Offerings, Intakes & Login Credentials:
+ *   1. 5 distinct Kannur University affiliated colleges (Govt, Aided Non-Minority,
+ *      Aided Minority, Govt Educational Inst / IHRD, Unaided / Self-Financing)
+ *   2. 15 active course offerings totalling exactly 150 sanctioned seats (30 per college)
+ *   3. Sample COLLEGE_ADMIN (5) & COLLEGE_STAFF (3) accounts linked to each college
+ *      - College Admin password : CollegeAdmin@123
+ *      - College Staff password : CollegeStaff@123
+ *   4. Sample SECTION_STAFF account (section.ug@ku-sample.ac.in / SectionStaff@123)
  */
 
+const SAMPLE_COLLEGE_ACCOUNTS = [
+  {
+    college_code: 'KU-GCK',
+    admin: { full_name: 'Dr. Ramesh Babu K. (Brennen Admin)', email: 'admin.gck@ku-sample.ac.in', mobile: '9847101001' },
+    staff: { full_name: 'Meera Krishnan (Brennen Staff)', email: 'staff.gck@ku-sample.ac.in', mobile: '9847201001' },
+  },
+  {
+    college_code: 'KU-SNC',
+    admin: { full_name: 'SN College Kannur Admin', email: 'admin.snc@ku-sample.ac.in', mobile: '9847101004' },
+    staff: { full_name: 'Anjali Menon (SN College Staff)', email: 'staff.snc@ku-sample.ac.in', mobile: '9847201004' },
+  },
+  {
+    college_code: 'KU-NMC',
+    admin: { full_name: 'Nirmalagiri College Admin', email: 'admin.nmc@ku-sample.ac.in', mobile: '9847101005' },
+    staff: { full_name: 'Suresh Nair (Nirmalagiri Staff)', email: 'staff.nmc@ku-sample.ac.in', mobile: '9847201005' },
+  },
+  {
+    college_code: 'KU-CASP',
+    admin: { full_name: 'CAS Pattuvam (IHRD) Admin', email: 'admin.casp@ku-sample.ac.in', mobile: '9847101008' },
+  },
+  {
+    college_code: 'KU-DPAS',
+    admin: { full_name: 'De Paul Edathotty Admin', email: 'admin.dpas@ku-sample.ac.in', mobile: '9847101009' },
+  },
+];
+
+// 5 colleges x 3 courses x 10 seats = 150 total sanctioned seats
 const SAMPLE_COLLEGES = [
   {
     college_code: 'KU-GCK',
@@ -51,96 +76,9 @@ const SAMPLE_COLLEGES = [
     internal_remarks: 'Sample Government Arts & Science flagship college (Kannur).',
     affiliation_ref: 'KU/AFF/2025-26/GCK-001',
     courses: [
-      { programme_code: 'BSC-MAT', intake: 40 },
-      { programme_code: 'BSC-PHY', intake: 36 },
-      { programme_code: 'BSC-CHE', intake: 36 },
-      { programme_code: 'BSC-BOT', intake: 30 },
-      { programme_code: 'BSC-ZOO', intake: 30 },
-      { programme_code: 'BA-ENG', intake: 50 },
-      { programme_code: 'BA-ECO', intake: 50 },
-      { programme_code: 'BA-HIS', intake: 50 },
-      { programme_code: 'BCOM-FIN', intake: 60 },
-    ],
-  },
-  {
-    college_code: 'KU-GCKSD',
-    name: 'Government College, Kasaragod',
-    short_name: 'GC Kasaragod',
-    establishment_year: 1957,
-    college_type_code: 'GOVERNMENT',
-    management_type_code: 'STATE_GOVT',
-    minority_status: false,
-    minority_type_code: null,
-    managing_community: null,
-    institution_category: 'Arts and Science',
-    address_line_1: 'Vidyanagar P.O.',
-    address_line_2: 'Kasaragod',
-    locality: 'Vidyanagar',
-    post_office: 'Vidyanagar',
-    pin_code: '671123',
-    district: 'Kasaragod',
-    taluk: 'Kasaragod',
-    state: 'Kerala',
-    country: 'India',
-    official_email: 'principal@gck.ac.in',
-    official_phone: '+91-4994-256027',
-    website: 'https://www.gck.ac.in',
-    principal_name: 'Dr. Anitha Kumari P.',
-    principal_contact: '+91-9447101002',
-    participates_in_cap: true,
-    has_management_route: false,
-    has_community_route: false,
-    status: 'ACTIVE',
-    internal_remarks: 'Sample Government multi-faculty college (Kasaragod).',
-    affiliation_ref: 'KU/AFF/2025-26/GCKSD-002',
-    courses: [
-      { programme_code: 'BSC-GEO', intake: 30 },
-      { programme_code: 'BSC-STAT', intake: 36 },
-      { programme_code: 'BSC-CS', intake: 36 },
-      { programme_code: 'BA-KAN', intake: 40 },
-      { programme_code: 'BA-ARA', intake: 40 },
-      { programme_code: 'BA-ECO', intake: 50 },
-      { programme_code: 'BCOM-COOP', intake: 60 },
-    ],
-  },
-  {
-    college_code: 'KU-GCM',
-    name: 'Government College, Mananthavady',
-    short_name: 'GC Mananthavady',
-    establishment_year: 1981,
-    college_type_code: 'GOVERNMENT',
-    management_type_code: 'STATE_GOVT',
-    minority_status: false,
-    minority_type_code: null,
-    managing_community: null,
-    institution_category: 'Arts and Science',
-    address_line_1: 'Nallurnad P.O.',
-    address_line_2: 'Mananthavady',
-    locality: 'Nallurnad',
-    post_office: 'Nallurnad',
-    pin_code: '670645',
-    district: 'Wayanad',
-    taluk: 'Mananthavady',
-    state: 'Kerala',
-    country: 'India',
-    official_email: 'principal@gcmwayanad.ac.in',
-    official_phone: '+91-4935-240351',
-    website: 'https://www.gcmwayanad.ac.in',
-    principal_name: 'Dr. Manoj Kumar V.',
-    principal_contact: '+91-9447101003',
-    participates_in_cap: true,
-    has_management_route: false,
-    has_community_route: false,
-    status: 'ACTIVE',
-    internal_remarks: 'Sample Government hill-region college (Wayanad).',
-    affiliation_ref: 'KU/AFF/2025-26/GCM-003',
-    courses: [
-      { programme_code: 'BSC-ELX', intake: 30 },
-      { programme_code: 'BSC-PHY', intake: 30 },
-      { programme_code: 'BA-DECO', intake: 45 },
-      { programme_code: 'BA-ENG', intake: 45 },
-      { programme_code: 'BCOM-FIN', intake: 50 },
-      { programme_code: 'BSW', intake: 36 },
+      { programme_code: 'BSC-MAT', intake: 10 },
+      { programme_code: 'BA-ENG', intake: 10 },
+      { programme_code: 'BCOM-FIN', intake: 10 },
     ],
   },
   {
@@ -175,14 +113,9 @@ const SAMPLE_COLLEGES = [
     internal_remarks: 'Sample Aided Corporate Non-Minority college with CAP, Management & Community routes.',
     affiliation_ref: 'KU/AFF/2025-26/SNC-004',
     courses: [
-      { programme_code: 'BSC-MAT', intake: 48 },
-      { programme_code: 'BSC-CHE', intake: 40 },
-      { programme_code: 'BSC-MICR', intake: 30 },
-      { programme_code: 'BSC-ZOO', intake: 36 },
-      { programme_code: 'BA-ECO', intake: 60 },
-      { programme_code: 'BA-ENG', intake: 50 },
-      { programme_code: 'BCOM-FIN', intake: 60 },
-      { programme_code: 'BBA', intake: 50 },
+      { programme_code: 'BSC-PHY', intake: 10 },
+      { programme_code: 'BA-ECO', intake: 10 },
+      { programme_code: 'BCOM-FIN', intake: 10 },
     ],
   },
   {
@@ -217,95 +150,9 @@ const SAMPLE_COLLEGES = [
     internal_remarks: 'Sample Aided Christian Minority Corporate college.',
     affiliation_ref: 'KU/AFF/2025-26/NMC-005',
     courses: [
-      { programme_code: 'BSC-PHY', intake: 40 },
-      { programme_code: 'BSC-CHE', intake: 40 },
-      { programme_code: 'BSC-HSC', intake: 30 },
-      { programme_code: 'BSC-BOT', intake: 36 },
-      { programme_code: 'BA-ECO', intake: 50 },
-      { programme_code: 'BA-HIS', intake: 50 },
-      { programme_code: 'BCOM-FIN', intake: 50 },
-    ],
-  },
-  {
-    college_code: 'KU-NAM',
-    name: 'NAM College, Kallikkandy',
-    short_name: 'NAM College',
-    establishment_year: 1995,
-    college_type_code: 'AIDED',
-    management_type_code: 'PRIVATE_TRUST',
-    minority_status: true,
-    minority_type_code: 'MUSLIM',
-    managing_community: 'North Malabar Muslim Educational Trust',
-    institution_category: 'Arts and Science',
-    address_line_1: 'Kallikkandy P.O.',
-    address_line_2: 'Thalassery',
-    locality: 'Kallikkandy',
-    post_office: 'Kallikkandy',
-    pin_code: '670693',
-    district: 'Kannur',
-    taluk: 'Thalassery',
-    state: 'Kerala',
-    country: 'India',
-    official_email: 'principal@namcollege.ac.in',
-    official_phone: '+91-490-2463067',
-    website: 'https://www.namcollege.ac.in',
-    principal_name: 'Dr. Muhammed Kutty K.K.',
-    principal_contact: '+91-9447101006',
-    participates_in_cap: true,
-    has_management_route: true,
-    has_community_route: true,
-    status: 'ACTIVE',
-    internal_remarks: 'Sample Aided Muslim Minority Private Trust college.',
-    affiliation_ref: 'KU/AFF/2025-26/NAM-006',
-    courses: [
-      { programme_code: 'BSC-CS', intake: 36 },
-      { programme_code: 'BSC-MAT', intake: 36 },
-      { programme_code: 'BSC-PCHE', intake: 30 },
-      { programme_code: 'BA-ENG', intake: 45 },
-      { programme_code: 'BA-HIS', intake: 45 },
-      { programme_code: 'BCOM-CA', intake: 50 },
-      { programme_code: 'BBA', intake: 45 },
-    ],
-  },
-  {
-    college_code: 'KU-PYC',
-    name: 'Payyanur College, Edat',
-    short_name: 'Payyanur College',
-    establishment_year: 1965,
-    college_type_code: 'AIDED',
-    management_type_code: 'PRIVATE_TRUST',
-    minority_status: false,
-    minority_type_code: null,
-    managing_community: 'Payyanur Educational Society',
-    institution_category: 'Arts and Science',
-    address_line_1: 'Edat P.O.',
-    address_line_2: 'Payyanur',
-    locality: 'Edat',
-    post_office: 'Edat',
-    pin_code: '670327',
-    district: 'Kannur',
-    taluk: 'Payyanur',
-    state: 'Kerala',
-    country: 'India',
-    official_email: 'principal@payyanurcollege.ac.in',
-    official_phone: '+91-497-2805521',
-    website: 'https://www.payyanurcollege.ac.in',
-    principal_name: 'Dr. Santhosh V.M.',
-    principal_contact: '+91-9447101007',
-    participates_in_cap: true,
-    has_management_route: true,
-    has_community_route: false,
-    status: 'ACTIVE',
-    internal_remarks: 'Sample Aided Private Society Non-Minority college.',
-    affiliation_ref: 'KU/AFF/2025-26/PYC-007',
-    courses: [
-      { programme_code: 'BSC-MAT', intake: 40 },
-      { programme_code: 'BSC-PHY', intake: 40 },
-      { programme_code: 'BSC-BOT', intake: 36 },
-      { programme_code: 'BA-MAL', intake: 45 },
-      { programme_code: 'BA-HIN', intake: 40 },
-      { programme_code: 'BA-POL', intake: 50 },
-      { programme_code: 'BCOM-FIN', intake: 50 },
+      { programme_code: 'BSC-CHE', intake: 10 },
+      { programme_code: 'BA-HIS', intake: 10 },
+      { programme_code: 'BCOM-FIN', intake: 10 },
     ],
   },
   {
@@ -340,11 +187,9 @@ const SAMPLE_COLLEGES = [
     internal_remarks: 'Sample Quasi-Government (IHRD) Applied Science institution.',
     affiliation_ref: 'KU/AFF/2025-26/CASP-008',
     courses: [
-      { programme_code: 'BSC-CS', intake: 40 },
-      { programme_code: 'BSC-AIML', intake: 30 },
-      { programme_code: 'BSC-ELX', intake: 36 },
-      { programme_code: 'BCA', intake: 40 },
-      { programme_code: 'BCOM-CA', intake: 50 },
+      { programme_code: 'BSC-CS', intake: 10 },
+      { programme_code: 'BCA', intake: 10 },
+      { programme_code: 'BCOM-CA', intake: 10 },
     ],
   },
   {
@@ -379,54 +224,9 @@ const SAMPLE_COLLEGES = [
     internal_remarks: 'Sample Unaided / Self-Financing Christian Minority college.',
     affiliation_ref: 'KU/AFF/2025-26/DPAS-009',
     courses: [
-      { programme_code: 'BCA', intake: 45 },
-      { programme_code: 'BSC-PSY', intake: 36 },
-      { programme_code: 'BSC-CYBS', intake: 30 },
-      { programme_code: 'BCOM-FIN', intake: 60 },
-      { programme_code: 'BCOM-CA', intake: 50 },
-      { programme_code: 'BBA', intake: 50 },
-      { programme_code: 'BA-ENG', intake: 40 },
-    ],
-  },
-  {
-    college_code: 'KU-MMAS',
-    name: 'Malabar Self-Financing Arts and Science College, Kanhangad',
-    short_name: 'Malabar SF College',
-    establishment_year: 2015,
-    college_type_code: 'UNAIDED',
-    management_type_code: 'PRIVATE_TRUST',
-    minority_status: true,
-    minority_type_code: 'OTHER_MINORITY',
-    managing_community: 'Malabar Linguistic Minority Educational Trust',
-    institution_category: 'Self-Financing Management & Commerce',
-    address_line_1: 'Nileshwaram Road, Kanhangad P.O.',
-    address_line_2: 'Hosdurg',
-    locality: 'Kanhangad',
-    post_office: 'Kanhangad',
-    pin_code: '671315',
-    district: 'Kasaragod',
-    taluk: 'Hosdurg',
-    state: 'Kerala',
-    country: 'India',
-    official_email: 'principal@malabarsfcollege.edu.in',
-    official_phone: '+91-467-2204890',
-    website: 'https://www.malabarsfcollege.edu.in',
-    principal_name: 'Dr. Harish Shenoy M.',
-    principal_contact: '+91-9447101010',
-    participates_in_cap: true,
-    has_management_route: true,
-    has_community_route: false,
-    status: 'ACTIVE',
-    internal_remarks: 'Sample Unaided / Self-Financing Other-Minority college (Kasaragod).',
-    affiliation_ref: 'KU/AFF/2025-26/MMAS-010',
-    courses: [
-      { programme_code: 'BBA-LOG', intake: 45 },
-      { programme_code: 'BBA-TTM', intake: 40 },
-      { programme_code: 'BTTM', intake: 40 },
-      { programme_code: 'BCOM-LOG', intake: 50 },
-      { programme_code: 'BCOM-MKT', intake: 50 },
-      { programme_code: 'BMC', intake: 36 },
-      { programme_code: 'BSC-BTEC', intake: 30 },
+      { programme_code: 'BCA', intake: 10 },
+      { programme_code: 'BBA', intake: 10 },
+      { programme_code: 'BA-ENG', intake: 10 },
     ],
   },
 ];
@@ -493,6 +293,23 @@ module.exports = {
         );
         academicYearId = createdAy[0].id;
       }
+
+      // Resolve UG admission_type, cycle, and FYUGP programme structure for multi-admission scope
+      const [ugTypeRows] = await queryInterface.sequelize.query(
+        "SELECT id FROM admission_types WHERE code = 'UG' LIMIT 1",
+        { transaction },
+      );
+      const ugTypeId = ugTypeRows.length > 0 ? ugTypeRows[0].id : null;
+      const [fyugpRows] = await queryInterface.sequelize.query(
+        "SELECT id FROM programme_structures WHERE code = 'FYUGP' LIMIT 1",
+        { transaction },
+      );
+      const fyugpStructId = fyugpRows.length > 0 ? fyugpRows[0].id : null;
+      const [ugCycleRows] = await queryInterface.sequelize.query(
+        'SELECT id FROM admission_cycles WHERE admission_type_id = :tid AND academic_year_id = :ayId LIMIT 1',
+        { replacements: { tid: ugTypeId || 0, ayId: academicYearId }, transaction },
+      );
+      const ugCycleId = ugCycleRows.length > 0 ? ugCycleRows[0].id : null;
 
       // 3. Seed each college + routes + affiliation + college_courses + offerings + intakes
       for (const item of SAMPLE_COLLEGES) {
@@ -684,9 +501,13 @@ module.exports = {
                   academic_year_id: academicYearId,
                   offering_status: 'ACTIVE',
                   cap_participation: Boolean(courseRow.default_cap_participation),
+                  sanctioned_seats: courseSpec.intake,
                   affiliation_required: false,
                   affiliation_id: affiliationId,
                   approval_status: 'APPROVED',
+                  admission_type_id: ugTypeId,
+                  admission_cycle_id: ugCycleId,
+                  programme_structure_id: fyugpStructId,
                   remarks: 'Sample active approved offering.',
                   created_at: now,
                   updated_at: now,
@@ -731,6 +552,109 @@ module.exports = {
             );
           }
         }
+      }
+
+      // 4. Seed sample COLLEGE_ADMIN, COLLEGE_STAFF, and SECTION_STAFF login accounts
+      const adminPasswordHash = await bcrypt.hash('CollegeAdmin@123', 12);
+      const staffPasswordHash = await bcrypt.hash('CollegeStaff@123', 12);
+      const sectionPasswordHash = await bcrypt.hash('SectionStaff@123', 12);
+
+      const [roles] = await queryInterface.sequelize.query(
+        "SELECT id, code FROM roles WHERE code IN ('COLLEGE_ADMIN', 'COLLEGE_STAFF', 'SECTION_STAFF')",
+        { transaction },
+      );
+      const adminRole = roles.find((r) => r.code === 'COLLEGE_ADMIN');
+      const staffRole = roles.find((r) => r.code === 'COLLEGE_STAFF');
+      const sectionRole = roles.find((r) => r.code === 'SECTION_STAFF');
+
+      const ensureAccount = async (collegeId, account, roleId, passwordHash, isPrimary) => {
+        const [existingUsers] = await queryInterface.sequelize.query(
+          'SELECT id FROM users WHERE email = :email LIMIT 1',
+          { replacements: { email: account.email }, transaction },
+        );
+
+        let userId;
+        if (existingUsers.length > 0) {
+          userId = existingUsers[0].id;
+        } else {
+          await queryInterface.bulkInsert(
+            'users',
+            [
+              {
+                public_id: crypto.randomUUID(),
+                full_name: account.full_name,
+                email: account.email,
+                mobile: account.mobile,
+                password_hash: passwordHash,
+                status: 'ACTIVE',
+                email_verified_at: now,
+                created_at: now,
+                updated_at: now,
+              },
+            ],
+            { transaction },
+          );
+          const [inserted] = await queryInterface.sequelize.query(
+            'SELECT id FROM users WHERE email = :email LIMIT 1',
+            { replacements: { email: account.email }, transaction },
+          );
+          userId = inserted[0].id;
+        }
+
+        const [existingUr] = await queryInterface.sequelize.query(
+          'SELECT id FROM user_roles WHERE user_id = :userId AND role_id = :roleId LIMIT 1',
+          { replacements: { userId, roleId }, transaction },
+        );
+        if (existingUr.length === 0) {
+          await queryInterface.bulkInsert(
+            'user_roles',
+            [{ user_id: userId, role_id: roleId, assigned_at: now }],
+            { transaction },
+          );
+        }
+
+        if (collegeId) {
+          const [existingAssign] = await queryInterface.sequelize.query(
+            'SELECT id FROM user_college_assignments WHERE user_id = :userId AND college_id = :collegeId AND revoked_at IS NULL LIMIT 1',
+            { replacements: { userId, collegeId }, transaction },
+          );
+          if (existingAssign.length === 0) {
+            await queryInterface.bulkInsert(
+              'user_college_assignments',
+              [{ user_id: userId, college_id: collegeId, is_primary: isPrimary, assigned_at: now }],
+              { transaction },
+            );
+          }
+        }
+      };
+
+      if (adminRole && staffRole) {
+        for (const entry of SAMPLE_COLLEGE_ACCOUNTS) {
+          const [colRows] = await queryInterface.sequelize.query(
+            'SELECT id FROM colleges WHERE college_code = :code LIMIT 1',
+            { replacements: { code: entry.college_code }, transaction },
+          );
+          if (colRows.length === 0) continue;
+          const collegeId = colRows[0].id;
+          await ensureAccount(collegeId, entry.admin, adminRole.id, adminPasswordHash, true);
+          if (entry.staff) {
+            await ensureAccount(collegeId, entry.staff, staffRole.id, staffPasswordHash, false);
+          }
+        }
+      }
+
+      if (sectionRole) {
+        await ensureAccount(
+          null,
+          {
+            full_name: 'UG Admission Section Officer',
+            email: 'section.ug@ku-sample.ac.in',
+            mobile: '9847301001',
+          },
+          sectionRole.id,
+          sectionPasswordHash,
+          false,
+        );
       }
 
       await transaction.commit();
@@ -799,6 +723,109 @@ module.exports = {
           'colleges',
           { id: collegeIds },
           { transaction },
+        );
+      }
+
+      // 4. Seed sample COLLEGE_ADMIN, COLLEGE_STAFF, and SECTION_STAFF login accounts
+      const adminPasswordHash = await bcrypt.hash('CollegeAdmin@123', 12);
+      const staffPasswordHash = await bcrypt.hash('CollegeStaff@123', 12);
+      const sectionPasswordHash = await bcrypt.hash('SectionStaff@123', 12);
+
+      const [roles] = await queryInterface.sequelize.query(
+        "SELECT id, code FROM roles WHERE code IN ('COLLEGE_ADMIN', 'COLLEGE_STAFF', 'SECTION_STAFF')",
+        { transaction },
+      );
+      const adminRole = roles.find((r) => r.code === 'COLLEGE_ADMIN');
+      const staffRole = roles.find((r) => r.code === 'COLLEGE_STAFF');
+      const sectionRole = roles.find((r) => r.code === 'SECTION_STAFF');
+
+      const ensureAccount = async (collegeId, account, roleId, passwordHash, isPrimary) => {
+        const [existingUsers] = await queryInterface.sequelize.query(
+          'SELECT id FROM users WHERE email = :email LIMIT 1',
+          { replacements: { email: account.email }, transaction },
+        );
+
+        let userId;
+        if (existingUsers.length > 0) {
+          userId = existingUsers[0].id;
+        } else {
+          await queryInterface.bulkInsert(
+            'users',
+            [
+              {
+                public_id: crypto.randomUUID(),
+                full_name: account.full_name,
+                email: account.email,
+                mobile: account.mobile,
+                password_hash: passwordHash,
+                status: 'ACTIVE',
+                email_verified_at: now,
+                created_at: now,
+                updated_at: now,
+              },
+            ],
+            { transaction },
+          );
+          const [inserted] = await queryInterface.sequelize.query(
+            'SELECT id FROM users WHERE email = :email LIMIT 1',
+            { replacements: { email: account.email }, transaction },
+          );
+          userId = inserted[0].id;
+        }
+
+        const [existingUr] = await queryInterface.sequelize.query(
+          'SELECT id FROM user_roles WHERE user_id = :userId AND role_id = :roleId LIMIT 1',
+          { replacements: { userId, roleId }, transaction },
+        );
+        if (existingUr.length === 0) {
+          await queryInterface.bulkInsert(
+            'user_roles',
+            [{ user_id: userId, role_id: roleId, assigned_at: now }],
+            { transaction },
+          );
+        }
+
+        if (collegeId) {
+          const [existingAssign] = await queryInterface.sequelize.query(
+            'SELECT id FROM user_college_assignments WHERE user_id = :userId AND college_id = :collegeId AND revoked_at IS NULL LIMIT 1',
+            { replacements: { userId, collegeId }, transaction },
+          );
+          if (existingAssign.length === 0) {
+            await queryInterface.bulkInsert(
+              'user_college_assignments',
+              [{ user_id: userId, college_id: collegeId, is_primary: isPrimary, assigned_at: now }],
+              { transaction },
+            );
+          }
+        }
+      };
+
+      if (adminRole && staffRole) {
+        for (const entry of SAMPLE_COLLEGE_ACCOUNTS) {
+          const [colRows] = await queryInterface.sequelize.query(
+            'SELECT id FROM colleges WHERE college_code = :code LIMIT 1',
+            { replacements: { code: entry.college_code }, transaction },
+          );
+          if (colRows.length === 0) continue;
+          const collegeId = colRows[0].id;
+          await ensureAccount(collegeId, entry.admin, adminRole.id, adminPasswordHash, true);
+          if (entry.staff) {
+            await ensureAccount(collegeId, entry.staff, staffRole.id, staffPasswordHash, false);
+          }
+        }
+      }
+
+      if (sectionRole) {
+        await ensureAccount(
+          null,
+          {
+            full_name: 'UG Admission Section Officer',
+            email: 'section.ug@ku-sample.ac.in',
+            mobile: '9847301001',
+          },
+          sectionRole.id,
+          sectionPasswordHash,
+          false,
         );
       }
 

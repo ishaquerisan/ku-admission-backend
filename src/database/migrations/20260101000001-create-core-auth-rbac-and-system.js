@@ -592,9 +592,55 @@ module.exports = {
     });
     await queryInterface.addIndex('audit_logs', ['outcome'], { name: 'idx_audit_logs_outcome' });
     await queryInterface.addIndex('audit_logs', ['created_at'], { name: 'idx_audit_logs_created_at' });
+
+    // 11. staff_permissions (per-staff ALLOW / DENY permission overrides)
+    await queryInterface.createTable(
+      'staff_permissions',
+      {
+        id: {
+          type: Sequelize.BIGINT.UNSIGNED,
+          autoIncrement: true,
+          primaryKey: true,
+        },
+        user_id: {
+          type: Sequelize.BIGINT.UNSIGNED,
+          allowNull: false,
+          references: { model: 'users', key: 'id' },
+          onDelete: 'CASCADE',
+          onUpdate: 'CASCADE',
+        },
+        permission_id: {
+          type: Sequelize.BIGINT.UNSIGNED,
+          allowNull: false,
+          references: { model: 'permissions', key: 'id' },
+          onDelete: 'CASCADE',
+          onUpdate: 'CASCADE',
+        },
+        effect: {
+          type: Sequelize.ENUM('ALLOW', 'DENY'),
+          allowNull: false,
+          defaultValue: 'ALLOW',
+        },
+        assigned_by: {
+          type: Sequelize.BIGINT.UNSIGNED,
+          allowNull: true,
+        },
+        assigned_at: {
+          type: Sequelize.DATE,
+          allowNull: false,
+          defaultValue: Sequelize.literal('CURRENT_TIMESTAMP'),
+        },
+      },
+      { charset: 'utf8mb4', collate: 'utf8mb4_unicode_ci' },
+    );
+    await queryInterface.addIndex('staff_permissions', ['user_id', 'permission_id'], {
+      unique: true,
+      name: 'uq_user_permissions_user_perm',
+    });
   },
 
   async down(queryInterface) {
+    await queryInterface.dropTable('staff_permissions');
     await queryInterface.dropTable('audit_logs');
     await queryInterface.dropTable('password_reset_tokens');
     await queryInterface.dropTable('refresh_sessions');

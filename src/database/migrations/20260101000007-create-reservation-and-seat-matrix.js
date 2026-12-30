@@ -3,37 +3,58 @@
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface, Sequelize) {
-    // 1. Additively extend existing `reservation_categories` table (reusing Level 4 master)
-    const existingCols = await queryInterface.describeTable('reservation_categories');
-    if (!existingCols.category_type) {
-      await queryInterface.addColumn('reservation_categories', 'category_type', {
-        type: Sequelize.ENUM(
-          'OPEN',
-          'SOCIAL',
-          'ECONOMIC',
-          'COMMUNITY',
-          'DISABILITY',
-          'SPECIAL',
-          'MANAGEMENT',
-          'OTHER',
-        ),
-        allowNull: false,
-        defaultValue: 'SOCIAL',
-      });
-    }
-    if (!existingCols.seat_type_default) {
-      await queryInterface.addColumn('reservation_categories', 'seat_type_default', {
-        type: Sequelize.ENUM('REGULAR', 'ADDITIONAL'),
-        allowNull: false,
-        defaultValue: 'REGULAR',
-      });
-    }
-    if (!existingCols.description) {
-      await queryInterface.addColumn('reservation_categories', 'description', {
-        type: Sequelize.TEXT,
-        allowNull: true,
-      });
-    }
+    const opts = { charset: 'utf8mb4', collate: 'utf8mb4_unicode_ci' };
+
+    // 1. reservation_categories
+    await queryInterface.createTable(
+      'reservation_categories',
+      {
+        id: { type: Sequelize.BIGINT.UNSIGNED, autoIncrement: true, primaryKey: true },
+        public_id: { type: Sequelize.CHAR(36), allowNull: false, unique: true },
+        code: { type: Sequelize.STRING(40), allowNull: false, unique: true },
+        name: { type: Sequelize.STRING(150), allowNull: false },
+        rank_list_name: { type: Sequelize.STRING(150), allowNull: true },
+        parent_id: {
+          type: Sequelize.BIGINT.UNSIGNED,
+          allowNull: true,
+          references: { model: 'reservation_categories', key: 'id' },
+          onUpdate: 'CASCADE',
+          onDelete: 'CASCADE',
+        },
+        display_order: { type: Sequelize.INTEGER, allowNull: false, defaultValue: 0 },
+        is_active: { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: true },
+        category_type: {
+          type: Sequelize.ENUM(
+            'OPEN',
+            'SOCIAL',
+            'ECONOMIC',
+            'COMMUNITY',
+            'DISABILITY',
+            'SPECIAL',
+            'MANAGEMENT',
+            'OTHER',
+          ),
+          allowNull: false,
+          defaultValue: 'SOCIAL',
+        },
+        seat_type_default: {
+          type: Sequelize.ENUM('REGULAR', 'ADDITIONAL'),
+          allowNull: false,
+          defaultValue: 'REGULAR',
+        },
+        description: { type: Sequelize.TEXT, allowNull: true },
+        created_at: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.literal('CURRENT_TIMESTAMP') },
+        updated_at: {
+          type: Sequelize.DATE,
+          allowNull: false,
+          defaultValue: Sequelize.literal('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'),
+        },
+      },
+      opts,
+    );
+    await queryInterface.addIndex('reservation_categories', ['parent_id'], {
+      name: 'idx_reservation_categories_parent_id',
+    });
 
     // 2. reservation_policy_sets
     await queryInterface.createTable('reservation_policy_sets', {
@@ -655,16 +676,6 @@ module.exports = {
     await queryInterface.dropTable('reservation_policy_applicability');
     await queryInterface.dropTable('reservation_policy_versions');
     await queryInterface.dropTable('reservation_policy_sets');
-
-    const existingCols = await queryInterface.describeTable('reservation_categories');
-    if (existingCols.description) {
-      await queryInterface.removeColumn('reservation_categories', 'description');
-    }
-    if (existingCols.seat_type_default) {
-      await queryInterface.removeColumn('reservation_categories', 'seat_type_default');
-    }
-    if (existingCols.category_type) {
-      await queryInterface.removeColumn('reservation_categories', 'category_type');
-    }
+    await queryInterface.dropTable('reservation_categories');
   },
 };

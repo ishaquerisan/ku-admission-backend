@@ -1963,6 +1963,23 @@ module.exports = {
         }
       }
 
+      // Attach UG admission_type_id to seeded rules when UG stream exists
+      const [ugTypeRows] = await queryInterface.sequelize.query(
+        "SELECT id FROM admission_types WHERE code = 'UG' LIMIT 1",
+        { transaction },
+      );
+      if (ugTypeRows.length > 0) {
+        const ugTypeId = ugTypeRows[0].id;
+        await queryInterface.sequelize.query(
+          'UPDATE course_eligibility_rules SET admission_type_id = :ugTypeId WHERE admission_type_id IS NULL',
+          { replacements: { ugTypeId }, transaction },
+        );
+        await queryInterface.sequelize.query(
+          'UPDATE course_index_rules SET admission_type_id = :ugTypeId WHERE admission_type_id IS NULL',
+          { replacements: { ugTypeId }, transaction },
+        );
+      }
+
       await transaction.commit();
     } catch (err) {
       await transaction.rollback();

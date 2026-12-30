@@ -241,63 +241,9 @@ module.exports = {
       created_at: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.literal('CURRENT_TIMESTAMP') },
       updated_at: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.literal('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP') },
     }, opts);
-
-    // 10. Additive nullable scope FKs on existing Level 2/4/5 tables
-    const addScopeCols = async (tableName, includeProgStruct = false) => {
-      const desc = await queryInterface.describeTable(tableName);
-      if (!desc.admission_type_id) {
-        await queryInterface.addColumn(tableName, 'admission_type_id', {
-          type: Sequelize.BIGINT.UNSIGNED,
-          allowNull: true,
-          references: { model: 'admission_types', key: 'id' },
-          onDelete: 'RESTRICT',
-        });
-      }
-      if (!desc.admission_cycle_id) {
-        await queryInterface.addColumn(tableName, 'admission_cycle_id', {
-          type: Sequelize.BIGINT.UNSIGNED,
-          allowNull: true,
-          references: { model: 'admission_cycles', key: 'id' },
-          onDelete: 'SET NULL',
-        });
-      }
-      if (includeProgStruct && !desc.programme_structure_id) {
-        await queryInterface.addColumn(tableName, 'programme_structure_id', {
-          type: Sequelize.BIGINT.UNSIGNED,
-          allowNull: true,
-          references: { model: 'programme_structures', key: 'id' },
-          onDelete: 'SET NULL',
-        });
-      }
-    };
-
-    await addScopeCols('college_course_offerings', true);
-    await addScopeCols('applications', false);
-    await addScopeCols('course_eligibility_rules', false);
-    await addScopeCols('course_index_rules', false);
-    await addScopeCols('application_course_evaluations', false);
   },
 
   async down(queryInterface) {
-    const removeScopeCols = async (tableName, includeProgStruct = false) => {
-      const desc = await queryInterface.describeTable(tableName);
-      if (includeProgStruct && desc.programme_structure_id) {
-        await queryInterface.removeColumn(tableName, 'programme_structure_id');
-      }
-      if (desc.admission_cycle_id) {
-        await queryInterface.removeColumn(tableName, 'admission_cycle_id');
-      }
-      if (desc.admission_type_id) {
-        await queryInterface.removeColumn(tableName, 'admission_type_id');
-      }
-    };
-
-    await removeScopeCols('application_course_evaluations', false);
-    await removeScopeCols('course_index_rules', false);
-    await removeScopeCols('course_eligibility_rules', false);
-    await removeScopeCols('applications', false);
-    await removeScopeCols('college_course_offerings', true);
-
     await queryInterface.dropTable('stream_ranking_policies');
     await queryInterface.dropTable('stream_form_configurations');
     await queryInterface.dropTable('admission_type_qualifications');

@@ -73,6 +73,55 @@ const DEFAULT_SETTINGS = [
     is_sensitive: false,
     is_public: true,
   },
+  // Portal operational control toggles
+  {
+    key: 'student_profile_edit_allowed',
+    value: 'true',
+    value_type: 'BOOLEAN',
+    description: 'Controls whether students can edit their application profile, academic details, and documents. When false, details are read-only.',
+    is_sensitive: false,
+    is_public: true,
+  },
+  {
+    key: 'student_option_change_allowed',
+    value: 'true',
+    value_type: 'BOOLEAN',
+    description: 'Controls whether students can add, remove, or reorder college-course option preferences. When false, options are read-only.',
+    is_sensitive: false,
+    is_public: true,
+  },
+  {
+    key: 'student_correction_request_allowed',
+    value: 'true',
+    value_type: 'BOOLEAN',
+    description: 'Controls whether students can submit new data correction requests. When false, students can only view existing requests.',
+    is_sensitive: false,
+    is_public: true,
+  },
+  {
+    key: 'college_admission_open',
+    value: 'true',
+    value_type: 'BOOLEAN',
+    description: 'Controls whether colleges can record reporting, verify documents, issue defect memos, and record temporary/permanent joining. When false, college admission is closed (read-only).',
+    is_sensitive: false,
+    is_public: true,
+  },
+  {
+    key: 'college_spot_admission_open',
+    value: 'true',
+    value_type: 'BOOLEAN',
+    description: 'Controls whether colleges can perform spot admission allocations and vacancy updates. When false, spot admission actions are disabled.',
+    is_sensitive: false,
+    is_public: true,
+  },
+  {
+    key: 'allotment_fee_payment_open',
+    value: 'true',
+    value_type: 'BOOLEAN',
+    description: 'Controls whether students can pay university allotment confirmation fees. When false, allotment details are visible in read-only mode.',
+    is_sensitive: false,
+    is_public: true,
+  },
 ];
 
 /** @type {import('sequelize-cli').Migration} */
