@@ -1,5 +1,6 @@
 import { User } from '../../modules/users/models/user.model';
 import { UserRole } from '../../modules/users/models/user-role.model';
+import { StaffPermission } from '../../modules/users/models/staff-permission.model';
 import { Role } from '../../modules/roles/models/role.model';
 import { RolePermission } from '../../modules/roles/models/role-permission.model';
 import { Permission } from '../../modules/permissions/models/permission.model';
@@ -131,6 +132,14 @@ import { SpotAdmissionSession } from '../../modules/college-operations/models/sp
 import { SpotAdmissionAllocation } from '../../modules/college-operations/models/spot-admission-allocation.model';
 import { CollegeSectionConversation } from '../../modules/college-operations/models/college-section-conversation.model';
 import { CollegeSectionMessage } from '../../modules/college-operations/models/college-section-message.model';
+// Level 11 — Section Administration & Special Admission Routes
+import { SectionProfileVerification } from '../../modules/section-admin/models/section-profile-verification.model';
+import { StudentCorrectionRequest } from '../../modules/section-admin/models/student-correction-request.model';
+import { AdmissionRefundRequest } from '../../modules/section-admin/models/admission-refund-request.model';
+import { TrialRegistration } from '../../modules/section-admin/models/trial-registration.model';
+import { SectionAdmissionMemo } from '../../modules/section-admin/models/section-admission-memo.model';
+import { SpecialAdmissionRoute } from '../../modules/section-admin/models/special-admission-route.model';
+import { SpecialRouteApplication } from '../../modules/section-admin/models/special-route-application.model';
 
 export const ALL_MODELS = [
   // Level 1
@@ -138,6 +147,7 @@ export const ALL_MODELS = [
   Role,
   Permission,
   UserRole,
+  StaffPermission,
   RolePermission,
   AcademicYear,
   SystemSetting,
@@ -263,4 +273,12 @@ export const ALL_MODELS = [
   SpotAdmissionAllocation,
   CollegeSectionConversation,
   CollegeSectionMessage,
+  // Level 11
+  SectionProfileVerification,
+  StudentCorrectionRequest,
+  AdmissionRefundRequest,
+  TrialRegistration,
+  SectionAdmissionMemo,
+  SpecialAdmissionRoute,
+  SpecialRouteApplication,
 ];

@@ -12,6 +12,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import {
+  AssignUserPermissionsDto,
   AssignUserRolesDto,
   CreateUserDto,
   QueryUsersDto,
@@ -105,6 +106,23 @@ export class UsersController {
     @Req() req: RequestWithContext,
   ) {
     return this.usersService.assignRoles(
+      publicId,
+      dto,
+      actor,
+      extractRequestMeta(req),
+    );
+  }
+
+  @Put(':publicId/permissions')
+  @RequirePermissions(PERMISSIONS.USERS_UPDATE)
+  @ResponseMessage('User permissions updated successfully')
+  assignPermissions(
+    @Param('publicId') publicId: string,
+    @Body() dto: AssignUserPermissionsDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: RequestWithContext,
+  ) {
+    return this.usersService.assignPermissions(
       publicId,
       dto,
       actor,

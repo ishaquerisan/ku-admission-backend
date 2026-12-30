@@ -4,6 +4,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { InjectModel } from '@nestjs/sequelize';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { User, UserStatus } from '../../users/models/user.model';
+import { StaffPermission, StaffPermissionEffect } from '../../users/models/staff-permission.model';
 import { Role } from '../../roles/models/role.model';
 import { Permission } from '../../permissions/models/permission.model';
 import { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
@@ -38,6 +39,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
           required: false,
           include: [{ model: Permission, required: false }],
         },
+        {
+          model: StaffPermission,
+          required: false,
+          include: [{ model: Permission, required: false }],
+        },
       ],
     });
 
@@ -50,6 +56,15 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     for (const role of user.roles || []) {
       for (const perm of role.permissions || []) {
         permissionSet.add(perm.code);
+      }
+    }
+    for (const sp of user.staffPermissions || []) {
+      const code = sp.permission?.code;
+      if (!code) continue;
+      if (sp.effect === StaffPermissionEffect.ALLOW) {
+        permissionSet.add(code);
+      } else if (sp.effect === StaffPermissionEffect.DENY) {
+        permissionSet.delete(code);
       }
     }
 

@@ -187,6 +187,10 @@ export class ResolveDefectMemoDto {
   @IsOptional()
   @IsString()
   resolutionRemarks?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  reAdmitToSameCollege?: boolean;
 }
 
 export class RecordJoiningDto {

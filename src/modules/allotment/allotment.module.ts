@@ -7,6 +7,8 @@ import { SeatMatrix } from '../reservation-seat-matrix/models/seat-matrix.model'
 import { ReservationConversionRule } from '../reservation-seat-matrix/models/reservation-conversion-rule.model';
 import { RankList } from '../rank-lists/models/rank-list.model';
 import { RankListBatch } from '../rank-lists/models/rank-list-batch.model';
+import { SectionAdmissionMemo } from '../section-admin/models/section-admission-memo.model';
+import { AdmissionConfirmation } from '../admission-confirmation/models/admission-confirmation.model';
 import { PreferenceListVersion } from './models/preference-list-version.model';
 import { StudentPreferenceEntry } from './models/student-preference-entry.model';
 import { AllotmentPolicyVersion } from './models/allotment-policy-version.model';
@@ -32,6 +34,8 @@ import { AllotmentController } from './allotment.controller';
       ReservationConversionRule,
       RankList,
       RankListBatch,
+      SectionAdmissionMemo,
+      AdmissionConfirmation,
       PreferenceListVersion,
       StudentPreferenceEntry,
       AllotmentPolicyVersion,

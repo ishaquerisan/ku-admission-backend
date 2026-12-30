@@ -16,7 +16,15 @@ import { AuthenticatedUser } from '../../common/decorators/current-user.decorato
 import { ROLE_CODES } from '../../common/constants/permissions.constant';
 import { RequestMeta } from '../../common/utils/security.util';
 
-const SUPER_ADMIN_ONLY_KEYS = new Set(['maintenance_mode']);
+const SUPER_ADMIN_ONLY_KEYS = new Set([
+  'maintenance_mode',
+  'student_profile_edit_allowed',
+  'student_option_change_allowed',
+  'student_correction_request_allowed',
+  'college_admission_open',
+  'college_spot_admission_open',
+  'allotment_fee_payment_open',
+]);
 
 @Injectable()
 export class SystemSettingsService {

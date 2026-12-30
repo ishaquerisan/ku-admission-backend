@@ -28,6 +28,11 @@ import { ApplicationClaim } from '../applications/models/application-claim.model
 import { EducationBoard } from '../education-boards/models/education-board.model';
 import { AcademicStream } from '../academic-streams/models/academic-stream.model';
 import { StudentNotification } from '../applications/models/student-notification.model';
+import { SectionAdmissionMemo } from '../section-admin/models/section-admission-memo.model';
+import {
+  SectionMemoStatus,
+  SectionMemoType,
+} from '../section-admin/models/section-admin.enums';
 import { StudentAllotment } from '../allotment/models/student-allotment.model';
 import { AllotmentRound } from '../allotment/models/allotment-round.model';
 import { StudentAllotmentStatus } from '../allotment/models/allotment.enums';
@@ -72,6 +77,7 @@ import { SbiEpayGatewayService } from './sbi-epay-gateway.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditOutcome } from '../audit-logs/models/audit-log.model';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import { assertPortalControlEnabled } from '../../common/utils/portal-controls.util';
 
 @Injectable()
 export class AdmissionConfirmationService {
@@ -84,6 +90,8 @@ export class AdmissionConfirmationService {
     private readonly appModel: typeof Application,
     @InjectModel(StudentNotification)
     private readonly notificationModel: typeof StudentNotification,
+    @InjectModel(SectionAdmissionMemo)
+    private readonly sectionMemoModel: typeof SectionAdmissionMemo,
     @InjectModel(AdmissionFeeSchedule)
     private readonly feeScheduleModel: typeof AdmissionFeeSchedule,
     @InjectModel(AdmissionFeeComponent)
@@ -524,6 +532,11 @@ export class AdmissionConfirmationService {
     dto: DummyUniversityPaymentDto,
     actor: AuthenticatedUser,
   ) {
+    await assertPortalControlEnabled(
+      'allotment_fee_payment_open',
+      'University allotment fee payment is currently closed by the University.',
+      actor,
+    );
     let conf = await this.getOrInitStudentConfirmation(actor);
     if (conf.responseStatus === AllotmentResponseStatus.PENDING) {
       conf = await this.acceptAllotment(
@@ -644,6 +657,11 @@ export class AdmissionConfirmationService {
   }
 
   async initiateSbiPayment(actor: AuthenticatedUser) {
+    await assertPortalControlEnabled(
+      'allotment_fee_payment_open',
+      'University allotment fee payment is currently closed by the University.',
+      actor,
+    );
     const conf = await this.getOrInitStudentConfirmation(actor);
     if (conf.responseStatus !== AllotmentResponseStatus.ACCEPTED) {
       throw new BadRequestException('Allotment must be accepted before payment initiation.');
@@ -915,7 +933,7 @@ export class AdmissionConfirmationService {
         {
           model: CollegeCourseOffering,
           required: true,
-          include: [collegeCourseInclude as any],
+          include: [collegeCourseInclude as unknown as { model: typeof CollegeCourse; required: boolean; where?: Record<string, unknown> }],
         },
       ],
     });
@@ -1011,6 +1029,11 @@ export class AdmissionConfirmationService {
     dto: RecordReportingDto,
     actor: AuthenticatedUser,
   ) {
+    await assertPortalControlEnabled(
+      'college_admission_open',
+      'College admission & joining window is currently closed by University Super Admin.',
+      actor,
+    );
     const conf = await this.loadConfirmationWithCollegeScope(confirmationPublicId, actor);
     if (
       conf.responseStatus === AllotmentResponseStatus.DECLINED ||
@@ -1043,6 +1066,11 @@ export class AdmissionConfirmationService {
     dto: RecordDocumentVerificationDto,
     actor: AuthenticatedUser,
   ) {
+    await assertPortalControlEnabled(
+      'college_admission_open',
+      'College admission & joining window is currently closed by University Super Admin.',
+      actor,
+    );
     const conf = await this.loadConfirmationWithCollegeScope(confirmationPublicId, actor);
     if (conf.reportingStatus !== CollegeReportingStatus.REPORTED) {
       throw new BadRequestException('Record physical college reporting before verifying originals.');
@@ -1255,7 +1283,9 @@ export class AdmissionConfirmationService {
     memo.resolutionRemarks = dto.resolutionRemarks?.trim() ?? null;
     await memo.save();
 
-    const conf = await this.confirmationModel.findByPk(memo.admissionConfirmationId);
+    const conf = await this.confirmationModel.findByPk(memo.admissionConfirmationId, {
+      include: [{ model: Application, include: [StudentProfile] }],
+    });
     if (conf) {
       const unresolvedBlocking = await this.defectMemoModel.count({
         where: {
@@ -1265,19 +1295,78 @@ export class AdmissionConfirmationService {
         },
       });
       const prev = conf.documentVerificationStatus;
+      const shouldReAdmit = resolved && dto.reAdmitToSameCollege !== false;
+
       if (resolved && unresolvedBlocking === 0) {
         conf.documentVerificationStatus = OverallDocumentVerificationStatus.VERIFIED;
+        if (shouldReAdmit) {
+          if (conf.joiningStatus === JoiningStatus.JOINING_CANCELLED) {
+            conf.joiningStatus = JoiningStatus.NOT_JOINED;
+          }
+          if (conf.reportingStatus !== CollegeReportingStatus.REPORTED) {
+            conf.reportingStatus = CollegeReportingStatus.REPORTED;
+            conf.reportedAt = conf.reportedAt ?? new Date();
+          }
+        }
       } else if (!resolved) {
         conf.documentVerificationStatus = OverallDocumentVerificationStatus.REJECTED;
       }
+
+      const remarksMsg = dto.resolutionRemarks?.trim();
+      const transitionNote = shouldReAdmit
+        ? `Defect memo ${memo.memoReference} RESOLVED & RE-ADMIT approved for same college.${remarksMsg ? ` Message: ${remarksMsg}` : ''}`
+        : `Defect memo ${memo.memoReference} ${resolved ? 'RESOLVED' : 'REJECTED'}.${remarksMsg ? ` Remarks: ${remarksMsg}` : ''}`;
+
       await this.saveDimensionTransition(
         conf,
         'DEFECT_MEMO',
         prev,
         conf.documentVerificationStatus,
         actor.id,
-        `Defect memo ${memo.memoReference} ${resolved ? 'RESOLVED' : 'REJECTED'}.`,
+        transitionNote,
       );
+
+      // Record an issued RE_ADMIT memo in section_admission_memos & notify student
+      if (shouldReAdmit) {
+        const now = new Date();
+        const validUntilDate = new Date(now.getTime() + 14 * 86400_000)
+          .toISOString()
+          .slice(0, 10);
+        const memoNumber = `READMIT-${conf.id}-${Date.now().toString().slice(-6)}`;
+        await this.sectionMemoModel.create({
+          memoNumber,
+          memoType: SectionMemoType.RE_ADMIT,
+          applicationId: conf.applicationId,
+          admissionTypeId: conf.admissionTypeId,
+          admissionCycleId: conf.admissionCycleId,
+          collegeId: conf.collegeId,
+          courseId: null,
+          policyOrderReference: memo.memoReference,
+          reason: `Defect Memo ${memo.memoReference} resolved — student re-admitted to join the same college.`,
+          conditionsText: remarksMsg || 'Student eligible to complete joining at the same allotted college.',
+          validUntil: validUntilDate,
+          status: SectionMemoStatus.ISSUED,
+          decisionRemarks: remarksMsg || 'Resolved & Re-Admitted to same college.',
+          createdBy: actor.id,
+          approvedBy: actor.id,
+          approvedAt: now,
+          issuedAt: now,
+        } as unknown as SectionAdmissionMemo);
+
+        const studentUserId = conf.application?.studentProfile?.userId;
+        if (studentUserId) {
+          await this.notificationModel.create({
+            userId: studentUserId,
+            applicationId: conf.applicationId,
+            eventCode: 'DEFECT_MEMO_RESOLVED_READMIT',
+            title: 'Defect Memo Resolved — Re-Admitted to Same College',
+            message:
+              remarksMsg ||
+              `Your defect memo (${memo.memoReference}) has been resolved by the University Section. You are re-admitted and eligible to join your allotted college.`,
+            isRead: false,
+          } as unknown as StudentNotification);
+        }
+      }
     }
 
     return memo;
@@ -1292,6 +1381,11 @@ export class AdmissionConfirmationService {
     dto: RecordJoiningDto,
     actor: AuthenticatedUser,
   ) {
+    await assertPortalControlEnabled(
+      'college_admission_open',
+      'College admission & joining window is currently closed by University Super Admin.',
+      actor,
+    );
     const conf = await this.loadConfirmationWithCollegeScope(confirmationPublicId, actor);
     const errors = this.statusService.validateTemporaryJoiningEligibility({
       responseStatus: conf.responseStatus,
@@ -1335,6 +1429,11 @@ export class AdmissionConfirmationService {
     dto: RecordJoiningDto,
     actor: AuthenticatedUser,
   ) {
+    await assertPortalControlEnabled(
+      'college_admission_open',
+      'College admission & joining window is currently closed by University Super Admin.',
+      actor,
+    );
     const conf = await this.loadConfirmationWithCollegeScope(confirmationPublicId, actor);
     if (isConversion && conf.joiningStatus !== JoiningStatus.TEMPORARILY_JOINED) {
       throw new BadRequestException('Only TEMPORARILY_JOINED records can be converted to permanent.');

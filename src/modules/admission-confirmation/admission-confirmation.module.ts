@@ -4,6 +4,7 @@ import { AdmissionCycle } from '../admissions-platform/models/admission-cycle.mo
 import { StudentAllotment } from '../allotment/models/student-allotment.model';
 import { Application } from '../applications/models/application.model';
 import { StudentNotification } from '../applications/models/student-notification.model';
+import { SectionAdmissionMemo } from '../section-admin/models/section-admission-memo.model';
 import { CollegesModule } from '../colleges/colleges.module';
 import { AdmissionFeeSchedule } from './models/admission-fee-schedule.model';
 import { AdmissionFeeComponent } from './models/admission-fee-component.model';
@@ -29,6 +30,7 @@ import { AdmissionConfirmationController } from './admission-confirmation.contro
       StudentAllotment,
       Application,
       StudentNotification,
+      SectionAdmissionMemo,
       AdmissionFeeSchedule,
       AdmissionFeeComponent,
       AdmissionConfirmation,

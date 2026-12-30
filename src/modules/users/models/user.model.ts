@@ -15,6 +15,7 @@ import {
 import * as crypto from 'crypto';
 import { Role } from '../../roles/models/role.model';
 import { UserRole } from './user-role.model';
+import { StaffPermission } from './staff-permission.model';
 import { RefreshSession } from '../../auth/models/refresh-session.model';
 
 export enum UserStatus {
@@ -89,6 +90,9 @@ export class User extends Model<User> {
 
   @BelongsToMany(() => Role, () => UserRole)
   roles: Role[];
+
+  @HasMany(() => StaffPermission)
+  staffPermissions: StaffPermission[];
 
   @HasMany(() => RefreshSession)
   refreshSessions: RefreshSession[];

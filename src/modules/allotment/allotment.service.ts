@@ -26,6 +26,13 @@ import { SeatMatrixStatus } from '../reservation-seat-matrix/models/reservation-
 import { RankList } from '../rank-lists/models/rank-list.model';
 import { RankListBatch } from '../rank-lists/models/rank-list-batch.model';
 import { RankListEntry } from '../rank-lists/models/rank-list-entry.model';
+import { SectionAdmissionMemo } from '../section-admin/models/section-admission-memo.model';
+import {
+  SectionMemoStatus,
+  SectionMemoType,
+} from '../section-admin/models/section-admin.enums';
+import { AdmissionConfirmation } from '../admission-confirmation/models/admission-confirmation.model';
+import { JoiningStatus } from '../admission-confirmation/models/admission-confirmation.enums';
 import {
   RankListBatchStatus,
   RankListStatus,
@@ -85,6 +92,10 @@ export class AllotmentService {
     private readonly rankListModel: typeof RankList,
     @InjectModel(RankListBatch)
     private readonly rankListBatchModel: typeof RankListBatch,
+    @InjectModel(SectionAdmissionMemo)
+    private readonly sectionMemoModel: typeof SectionAdmissionMemo,
+    @InjectModel(AdmissionConfirmation)
+    private readonly confirmationModel: typeof AdmissionConfirmation,
     @InjectModel(PreferenceListVersion)
     private readonly prefVersionModel: typeof PreferenceListVersion,
     @InjectModel(AllotmentPolicyVersion)
@@ -202,35 +213,66 @@ export class AllotmentService {
   }
 
   /**
-   * Vacancy Seat Matrix for Allotment.
-   * For First Allotment (before College Admission / permanent joining is configured),
-   * defaults 100% to the current PUBLISHED Level 6 Seat Matrices for the cycle.
+   * Unified Live Vacancy Seat Matrix for ALL Allotment Rounds (1st, 2nd, 3rd, etc.).
+   * Automatically deducts PERMANENTLY_JOINED seats from the current PUBLISHED Level 6 Seat Matrix.
+   * - Before 1st Allotment: 0 permanently joined -> 100% of published seats are vacant.
+   * - Before 2nd+ Allotment: permanently joined seats are locked/deducted; temporarily joined seats
+   *   remain upgradable/releasable; unjoined seats remain vacant.
    */
   async getVacancySeatMatrix(
     cyclePublicId: string,
     expectedAdmissionTypeId?: number,
   ) {
     const cycle = await this.resolveCycle(cyclePublicId, expectedAdmissionTypeId);
-    const matrices = await this.seatMatrixModel.findAll({
-      where: {
-        admissionCycleId: cycle.id,
-        status: SeatMatrixStatus.PUBLISHED,
-        isCurrent: true,
-      },
-      include: [
-        {
-          model: CollegeCourseOffering,
-          include: [{ model: CollegeCourse, include: [College, Course] }],
+    const [matrices, confirmations] = await Promise.all([
+      this.seatMatrixModel.findAll({
+        where: {
+          admissionCycleId: cycle.id,
+          status: SeatMatrixStatus.PUBLISHED,
+          isCurrent: true,
         },
-        {
-          model: SeatMatrixDetail,
-          include: [
-            { model: ReservationCategory, as: 'category' },
-            { model: ReservationCategory, as: 'subcategory' },
-          ],
+        include: [
+          {
+            model: CollegeCourseOffering,
+            include: [{ model: CollegeCourse, include: [College, Course] }],
+          },
+          {
+            model: SeatMatrixDetail,
+            include: [
+              { model: ReservationCategory, as: 'category' },
+              { model: ReservationCategory, as: 'subcategory' },
+            ],
+          },
+        ],
+      }),
+      this.confirmationModel.findAll({
+        where: {
+          admissionCycleId: cycle.id,
+          joiningStatus: {
+            [Op.in]: [JoiningStatus.PERMANENTLY_JOINED, JoiningStatus.TEMPORARILY_JOINED],
+          },
         },
-      ],
-    });
+        include: [{ model: StudentAllotment }],
+      }),
+    ]);
+
+    // Count permanently joined (locked) seats per poolKey
+    const permJoinedByPool = new Map<string, number>();
+    let permanentlyJoinedSeats = 0;
+    let temporarilyJoinedSeats = 0;
+
+    for (const c of confirmations) {
+      if (c.joiningStatus === JoiningStatus.TEMPORARILY_JOINED) {
+        temporarilyJoinedSeats += 1;
+        continue;
+      }
+      if (c.joiningStatus === JoiningStatus.PERMANENTLY_JOINED && c.studentAllotment) {
+        permanentlyJoinedSeats += 1;
+        const sa = c.studentAllotment;
+        const poolKey = `${sa.courseOfferingId}:${sa.poolCode}:${sa.categoryCode.toUpperCase()}:${sa.seatType}`;
+        permJoinedByPool.set(poolKey, (permJoinedByPool.get(poolKey) ?? 0) + 1);
+      }
+    }
 
     const items = matrices
       .map((m) => {
@@ -240,14 +282,24 @@ export class AllotmentService {
         const pools = (m.details ?? [])
           .filter((d) => d.allocatedSeatCount > 0)
           .sort((a, b) => a.id - b.id)
-          .map((d) => ({
-            poolCode: d.poolCode,
-            poolName: d.poolName,
-            categoryCode: (d.subcategory?.code ?? d.category?.code ?? 'OPEN').toUpperCase(),
-            seatType: d.seatType,
-            totalSeats: d.allocatedSeatCount,
-            vacantSeats: d.allocatedSeatCount,
-          }));
+          .map((d) => {
+            const catCode = (d.subcategory?.code ?? d.category?.code ?? 'OPEN').toUpperCase();
+            const poolKey = `${m.courseOfferingId}:${d.poolCode}:${catCode}:${d.seatType}`;
+            const occupiedSeats = permJoinedByPool.get(poolKey) ?? 0;
+            const vacantSeats = Math.max(0, d.allocatedSeatCount - occupiedSeats);
+            return {
+              poolCode: d.poolCode,
+              poolName: d.poolName,
+              categoryCode: catCode,
+              seatType: d.seatType,
+              totalSeats: d.allocatedSeatCount,
+              occupiedSeats,
+              vacantSeats,
+            };
+          });
+
+        const occupiedTotal = pools.reduce((sum, p) => sum + p.occupiedSeats, 0);
+        const vacantTotal = pools.reduce((sum, p) => sum + p.vacantSeats, 0);
 
         return {
           seatMatrixPublicId: m.publicId,
@@ -259,7 +311,8 @@ export class AllotmentService {
           regularTotal: m.regularSeatTotal,
           additionalTotal: m.additionalSeatTotal,
           grandTotal: m.grandTotal,
-          vacantTotal: m.grandTotal,
+          occupiedTotal,
+          vacantTotal,
           pools,
         };
       })
@@ -269,12 +322,24 @@ export class AllotmentService {
           a.courseName.localeCompare(b.courseName),
       );
 
+    const totalSeats = items.reduce((sum, i) => sum + i.grandTotal, 0);
+    const totalVacantSeats = items.reduce((sum, i) => sum + i.vacantTotal, 0);
+
     return {
-      source: 'CURRENT_PUBLISHED_SEAT_MATRIX',
-      mode: 'FIRST_ALLOTMENT_DEFAULT',
-      note: 'First Allotment mode: Vacancy Seat Matrix is initialized directly from the current published Seat Matrix (all published seats available as vacant).',
+      source: 'UNIFIED_LIVE_VACANCY_SEAT_MATRIX',
+      mode:
+        permanentlyJoinedSeats === 0
+          ? 'FIRST_ALLOTMENT_FULL_VACANCY'
+          : 'SUBSEQUENT_ALLOTMENT_LIVE_VACANCY',
+      note:
+        permanentlyJoinedSeats === 0
+          ? 'Unified Vacancy Engine: 0 permanently joined seats so far — 100% of current published Seat Matrix seats are available as vacant.'
+          : `Unified Vacancy Engine: ${permanentlyJoinedSeats} permanently joined seat(s) locked/deducted; ${temporarilyJoinedSeats} temp-joined student(s) eligible for higher-option upgrade; ${totalVacantSeats} seats available.`,
       totalOfferings: items.length,
-      totalSeats: items.reduce((sum, i) => sum + i.grandTotal, 0),
+      totalSeats,
+      permanentlyJoinedSeats,
+      temporarilyJoinedSeats,
+      totalVacantSeats,
       totalRegularSeats: items.reduce((sum, i) => sum + i.regularTotal, 0),
       totalAdditionalSeats: items.reduce((sum, i) => sum + i.additionalTotal, 0),
       items,
@@ -490,7 +555,36 @@ export class AllotmentService {
       });
     }
 
-    // Build IGCVR Seat Pools from published Level 6 Matrices
+    // Load ALL prior confirmations & allotments for this cycle so the EXACT SAME unified logic
+    // handles 1st, 2nd, 3rd, Supplementary, and Special allotments without separate round code:
+    // - Permanently Joined -> seat deducted from Vacancy Seat Matrix & student excluded (locked)
+    // - Temporarily Joined -> included with priorAllotment (eligible for higher-option upgrade or retain)
+    // - Never Allotted -> included fresh (100% of students in 1st allotment)
+    // - Reconsider Approved -> included fresh (even if previously non-joined / missed payment)
+    // - Previously Allotted, NOT Joined (no Temp/Perm Join) & NO Reconsider -> excluded
+    const allCycleConfirmations = await this.confirmationModel.findAll({
+      where: { admissionCycleId: round.admissionCycleId },
+      include: [{ model: StudentAllotment }],
+      order: [['updatedAt', 'DESC']],
+    });
+
+    const permJoinedByPool = new Map<string, number>();
+    const confirmationByApp = new Map<number, AdmissionConfirmation>();
+    let permanentlyJoinedSeatsDeducted = 0;
+
+    for (const conf of allCycleConfirmations) {
+      if (!confirmationByApp.has(conf.applicationId)) {
+        confirmationByApp.set(conf.applicationId, conf);
+      }
+      if (conf.joiningStatus === JoiningStatus.PERMANENTLY_JOINED && conf.studentAllotment) {
+        permanentlyJoinedSeatsDeducted += 1;
+        const sa = conf.studentAllotment;
+        const poolKey = `${sa.courseOfferingId}:${sa.poolCode}:${sa.categoryCode.toUpperCase()}:${sa.seatType}`;
+        permJoinedByPool.set(poolKey, (permJoinedByPool.get(poolKey) ?? 0) + 1);
+      }
+    }
+
+    // Build IGCVR Seat Pools from published Level 6 Matrices minus PERMANENTLY_JOINED seats
     const poolsInput: IgcvrSeatPoolInput[] = [];
     const offeringMeta = new Map<
       number,
@@ -515,6 +609,8 @@ export class AllotmentService {
         if (d.allocatedSeatCount <= 0) continue;
         const catCode = (d.subcategory?.code ?? d.category?.code ?? 'OPEN').toUpperCase();
         const poolKey = `${m.courseOfferingId}:${d.poolCode}:${catCode}:${d.seatType}`;
+        const lockedPermSeats = permJoinedByPool.get(poolKey) ?? 0;
+        const availableCapacity = Math.max(0, d.allocatedSeatCount - lockedPermSeats);
         poolsInput.push({
           poolKey,
           courseOfferingId: m.courseOfferingId,
@@ -522,7 +618,7 @@ export class AllotmentService {
           poolCode: d.poolCode,
           categoryCode: catCode,
           seatType: d.seatType as 'REGULAR' | 'ADDITIONAL',
-          capacity: d.allocatedSeatCount,
+          capacity: availableCapacity,
         });
       }
     }
@@ -576,47 +672,54 @@ export class AllotmentService {
       }
     }
 
-    // Load applications, claims, Level 4 option preferences, Level 8 preference versions, and prior allotments
-    // When running First Allotment (default: useCurrentSeatMatrixAsVacancy !== false),
-    // treat 100% of current published Seat Matrix seats as vacant (no prior joined-seat deduction).
-    const useFreshCurrentSeatMatrix =
-      dto.useCurrentSeatMatrixAsVacancy ??
-      (round.roundType === AllotmentRoundType.FIRST ||
-        round.roundType === AllotmentRoundType.TRIAL);
-
     const appIds = [...rankedAppIds];
-    const [applications, prefVersions, priorAllotments] = await Promise.all([
-      appIds.length > 0
-        ? this.appModel.findAll({
-            where: { id: { [Op.in]: appIds } },
-            include: [
-              { model: ApplicationClaim },
-              { model: ApplicationOptionPreference },
-            ],
-          })
-        : [],
-      appIds.length > 0
-        ? this.prefVersionModel.findAll({
-            where: {
-              admissionCycleId: round.admissionCycleId,
-              applicationId: { [Op.in]: appIds },
-              status: { [Op.in]: [PreferenceListStatus.LOCKED, PreferenceListStatus.SUBMITTED] },
-            },
-            include: [{ model: StudentPreferenceEntry }],
-            order: [['versionNumber', 'DESC']],
-          })
-        : [],
-      appIds.length > 0 && !useFreshCurrentSeatMatrix
-        ? this.studentAllotmentModel.findAll({
-            where: {
-              admissionCycleId: round.admissionCycleId,
-              applicationId: { [Op.in]: appIds },
-              isCurrent: true,
-              status: { [Op.in]: [StudentAllotmentStatus.ACTIVE, StudentAllotmentStatus.ACCEPTED, StudentAllotmentStatus.JOINED] },
-            },
-          })
-        : [],
-    ]);
+    const [applications, prefVersions, allPriorAllotments, approvedReconsiderMemos] =
+      await Promise.all([
+        appIds.length > 0
+          ? this.appModel.findAll({
+              where: { id: { [Op.in]: appIds } },
+              include: [
+                { model: ApplicationClaim },
+                { model: ApplicationOptionPreference },
+              ],
+            })
+          : [],
+        appIds.length > 0
+          ? this.prefVersionModel.findAll({
+              where: {
+                admissionCycleId: round.admissionCycleId,
+                applicationId: { [Op.in]: appIds },
+                status: { [Op.in]: [PreferenceListStatus.LOCKED, PreferenceListStatus.SUBMITTED] },
+              },
+              include: [{ model: StudentPreferenceEntry }],
+              order: [['versionNumber', 'DESC']],
+            })
+          : [],
+        appIds.length > 0
+          ? this.studentAllotmentModel.findAll({
+              where: {
+                admissionCycleId: round.admissionCycleId,
+                applicationId: { [Op.in]: appIds },
+              },
+              order: [['createdAt', 'DESC']],
+            })
+          : [],
+        appIds.length > 0
+          ? this.sectionMemoModel.findAll({
+              where: {
+                admissionCycleId: round.admissionCycleId,
+                applicationId: { [Op.in]: appIds },
+                memoType: SectionMemoType.RECONSIDER,
+                status: { [Op.in]: [SectionMemoStatus.APPROVED, SectionMemoStatus.ISSUED] },
+              },
+              attributes: ['applicationId'],
+            })
+          : [],
+      ]);
+
+    const reconsideredAppIds = new Set(
+      approvedReconsiderMemos.map((m) => m.applicationId),
+    );
 
     const latestPrefByApp = new Map<number, PreferenceListVersion>();
     for (const pv of prefVersions) {
@@ -625,10 +728,54 @@ export class AllotmentService {
       }
     }
 
-    const priorByApp = new Map(priorAllotments.map((pa) => [pa.applicationId, pa]));
+    const latestAllotmentByApp = new Map<number, StudentAllotment>();
+    for (const sa of allPriorAllotments) {
+      if (!latestAllotmentByApp.has(sa.applicationId)) {
+        latestAllotmentByApp.set(sa.applicationId, sa);
+      }
+    }
 
-    // Build IGCVR Candidate Inputs
-    const candidatesInput: IgcvrCandidateInput[] = applications.map((app) => {
+    // Unified Candidate Filter (works identically for 1st, 2nd, 3rd, Supplementary, Special rounds)
+    let permanentlyJoinedExcludedCount = 0;
+    let temporarilyJoinedUpgradableCount = 0;
+    let unallottedEligibleCount = 0;
+    let reconsideredApprovedCount = 0;
+    let nonJoinedExcludedCount = 0;
+
+    const candidatesInput: IgcvrCandidateInput[] = [];
+
+    for (const app of applications) {
+      const conf = confirmationByApp.get(app.id);
+      const priorAllot = conf?.studentAllotment ?? latestAllotmentByApp.get(app.id);
+      const isReconsidered = reconsideredAppIds.has(app.id);
+
+      // 1. Permanently Joined -> Excluded (seat already locked/deducted from Vacancy Seat Matrix)
+      if (conf?.joiningStatus === JoiningStatus.PERMANENTLY_JOINED) {
+        permanentlyJoinedExcludedCount += 1;
+        continue;
+      }
+
+      // Determine eligibility among the 3 eligible groups:
+      // (A) Temporarily Joined -> eligible for higher-option upgrade (holds temp seat as fallback)
+      // (B) Never Allotted before -> eligible fresh
+      // (C) Reconsider Approved -> eligible fresh (even if previously allotted & not joined)
+      let carryForwardPrior: StudentAllotment | null = null;
+
+      if (conf?.joiningStatus === JoiningStatus.TEMPORARILY_JOINED && priorAllot) {
+        temporarilyJoinedUpgradableCount += 1;
+        carryForwardPrior = priorAllot;
+      } else if (!priorAllot) {
+        unallottedEligibleCount += 1;
+        carryForwardPrior = null;
+      } else if (isReconsidered) {
+        reconsideredApprovedCount += 1;
+        carryForwardPrior = null;
+      } else {
+        // Previously allotted, did NOT join (neither Temp nor Perm), and NO Reconsider approval -> Excluded
+        nonJoinedExcludedCount += 1;
+        continue;
+      }
+
       const genRanks = generalRankMap.get(app.id) ?? {};
       const catRanks = categoryRankMap.get(app.id) ?? {};
       const claims = [...new Set((app.claims ?? []).map((c) => c.claimCode.toUpperCase()))];
@@ -671,10 +818,11 @@ export class AllotmentService {
         }
       }
 
-      const prior = priorByApp.get(app.id);
-      const priorMeta = prior ? offeringMeta.get(prior.courseOfferingId) : undefined;
+      const priorMeta = carryForwardPrior
+        ? offeringMeta.get(carryForwardPrior.courseOfferingId)
+        : undefined;
 
-      return {
+      candidatesInput.push({
         applicationId: app.id,
         applicationNumber: app.applicationNumber,
         generalRankByCourse: genRanks,
@@ -682,21 +830,21 @@ export class AllotmentService {
         eligibleCategories: claims,
         preferences: prefs,
         priorAllotment:
-          prior && priorMeta
+          carryForwardPrior && priorMeta
             ? {
-                courseOfferingId: prior.courseOfferingId,
+                courseOfferingId: carryForwardPrior.courseOfferingId,
                 courseId: priorMeta.courseId,
-                poolKey: `${prior.courseOfferingId}:${prior.poolCode}:${prior.categoryCode}:${prior.seatType}`,
-                poolCode: prior.poolCode,
-                categoryCode: prior.categoryCode,
-                seatType: prior.seatType,
-                priority: prior.allottedPriority,
-                rankUsed: prior.rankUsed,
-                isFrozen: prior.status === StudentAllotmentStatus.JOINED,
+                poolKey: `${carryForwardPrior.courseOfferingId}:${carryForwardPrior.poolCode}:${carryForwardPrior.categoryCode.toUpperCase()}:${carryForwardPrior.seatType}`,
+                poolCode: carryForwardPrior.poolCode,
+                categoryCode: carryForwardPrior.categoryCode.toUpperCase(),
+                seatType: carryForwardPrior.seatType,
+                priority: carryForwardPrior.allottedPriority,
+                rankUsed: carryForwardPrior.rankUsed,
+                isFrozen: false,
               }
             : null,
-      };
-    });
+      });
+    }
 
     const enginePolicy: IgcvrPolicyInput = {
       includeReservedInGeneral: policyVersion?.includeReservedInGeneral ?? true,
@@ -765,9 +913,13 @@ export class AllotmentService {
             publishedRankListsCount: rankLists.length,
             rankListBatchPublicId: selectedRankListBatch?.publicId ?? null,
             rankListBatchNumber: selectedRankListBatch?.batchNumber ?? null,
-            vacancySeatMatrixSource: useFreshCurrentSeatMatrix
-              ? 'CURRENT_PUBLISHED_SEAT_MATRIX'
-              : 'POST_ADMISSION_VACANCY',
+            vacancySeatMatrixSource: 'UNIFIED_LIVE_VACANCY_SEAT_MATRIX',
+            permanentlyJoinedSeatsDeducted,
+            permanentlyJoinedExcludedCount,
+            temporarilyJoinedUpgradableCount,
+            unallottedEligibleCount,
+            reconsideredApprovedCount,
+            nonJoinedExcludedCount,
             enginePolicy,
           },
           validationReport: {

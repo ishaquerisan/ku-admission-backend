@@ -43,6 +43,13 @@ describe('UsersService (critical guardrails)', () => {
       destroy: jest.fn(),
       bulkCreate: jest.fn(),
     };
+    const staffPermissionModel = {
+      destroy: jest.fn(),
+      bulkCreate: jest.fn(),
+    };
+    const permissionModel = {
+      findAll: jest.fn().mockResolvedValue([]),
+    };
     const refreshSessionModel = {
       update: jest.fn(),
     };
@@ -60,6 +67,8 @@ describe('UsersService (critical guardrails)', () => {
       userModel as never,
       roleModel as never,
       userRoleModel as never,
+      staffPermissionModel as never,
+      permissionModel as never,
       refreshSessionModel as never,
       sequelize as never,
       authService as never,

@@ -5,6 +5,7 @@ import { PassportModule } from '@nestjs/passport';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { User } from '../users/models/user.model';
 import { UserRole } from '../users/models/user-role.model';
+import { StaffPermission } from '../users/models/staff-permission.model';
 import { Role } from '../roles/models/role.model';
 import { Permission } from '../permissions/models/permission.model';
 import { RefreshSession } from './models/refresh-session.model';
@@ -40,6 +41,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     SequelizeModule.forFeature([
       User,
       UserRole,
+      StaffPermission,
       Role,
       Permission,
       RefreshSession,

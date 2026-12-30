@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsInt,
@@ -49,6 +50,15 @@ export class CreateUserDto {
   @ArrayMinSize(1, { message: 'At least one role must be assigned.' })
   @IsString({ each: true })
   roleCodes: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Optional per-user permission overrides (exact effective permission codes).',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  permissionCodes?: string[];
 }
 
 export class UpdateUserDto {
@@ -83,6 +93,24 @@ export class AssignUserRolesDto {
   @ArrayMinSize(1, { message: 'At least one role must be assigned.' })
   @IsString({ each: true })
   roleCodes: string[];
+}
+
+export class AssignUserPermissionsDto {
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Exact list of permission codes this user should have.',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  permissionCodes?: string[];
+
+  @ApiPropertyOptional({
+    description: 'If true, removes all custom per-user overrides and reverts to role defaults.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  resetToRoleDefaults?: boolean;
 }
 
 export class QueryUsersDto {

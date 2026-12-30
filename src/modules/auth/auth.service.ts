@@ -10,6 +10,7 @@ import { InjectModel } from '@nestjs/sequelize';
 import { Op } from 'sequelize';
 import * as bcrypt from 'bcryptjs';
 import { User, UserStatus } from '../users/models/user.model';
+import { StaffPermission, StaffPermissionEffect } from '../users/models/staff-permission.model';
 import { Role } from '../roles/models/role.model';
 import { Permission } from '../permissions/models/permission.model';
 import { RefreshSession } from './models/refresh-session.model';
@@ -449,6 +450,11 @@ export class AuthService {
           required: false,
           include: [{ model: Permission, required: false }],
         },
+        {
+          model: StaffPermission,
+          required: false,
+          include: [{ model: Permission, required: false }],
+        },
       ],
     });
   }
@@ -459,6 +465,11 @@ export class AuthService {
         {
           model: Role,
           where: { isActive: true },
+          required: false,
+          include: [{ model: Permission, required: false }],
+        },
+        {
+          model: StaffPermission,
           required: false,
           include: [{ model: Permission, required: false }],
         },
@@ -476,6 +487,15 @@ export class AuthService {
     for (const role of user.roles || []) {
       for (const perm of role.permissions || []) {
         permissionSet.add(perm.code);
+      }
+    }
+    for (const sp of user.staffPermissions || []) {
+      const code = sp.permission?.code;
+      if (!code) continue;
+      if (sp.effect === StaffPermissionEffect.ALLOW) {
+        permissionSet.add(code);
+      } else if (sp.effect === StaffPermissionEffect.DENY) {
+        permissionSet.delete(code);
       }
     }
 

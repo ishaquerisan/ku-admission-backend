@@ -77,6 +77,7 @@ import {
   buildPaginationMeta,
   RequestMeta,
 } from '../../common/utils/security.util';
+import { assertPortalControlEnabled } from '../../common/utils/portal-controls.util';
 import {
   AdminUpdateApplicationDto,
   CreateApplicationDto,
@@ -645,6 +646,11 @@ export class ApplicationsService {
     actor: AuthenticatedUser,
     meta: RequestMeta,
   ) {
+    await assertPortalControlEnabled(
+      'student_profile_edit_allowed',
+      'Student application editing is currently closed by the University.',
+      actor,
+    );
     const app = await this.loadFullApplicationByPublicId(publicId);
     this.assertOwnership(app, actor);
     this.assertEditable(app);
@@ -661,6 +667,11 @@ export class ApplicationsService {
     actor: AuthenticatedUser,
     meta: RequestMeta,
   ) {
+    await assertPortalControlEnabled(
+      'student_profile_edit_allowed',
+      'Student application editing is currently closed by the University.',
+      actor,
+    );
     const app = await this.loadFullApplicationByPublicId(publicId);
     this.assertOwnership(app, actor);
     this.assertEditable(app);
@@ -677,6 +688,11 @@ export class ApplicationsService {
     actor: AuthenticatedUser,
     meta: RequestMeta,
   ) {
+    await assertPortalControlEnabled(
+      'student_profile_edit_allowed',
+      'Student application editing is currently closed by the University.',
+      actor,
+    );
     const app = await this.loadFullApplicationByPublicId(publicId);
     this.assertOwnership(app, actor);
     this.assertEditable(app, dto.expectedVersion);
@@ -1279,16 +1295,31 @@ export class ApplicationsService {
     actor: AuthenticatedUser,
     meta: RequestMeta,
   ) {
+    await assertPortalControlEnabled(
+      'student_option_change_allowed',
+      'College-course option changes are currently closed by the University.',
+      actor,
+    );
     const app = await this.loadFullApplicationByPublicId(publicId);
     this.assertOwnership(app, actor);
     if (
       app.status === ApplicationStatus.COMPLETED ||
       app.paymentStatus === ApplicationPaymentStatus.PAID
     ) {
-      throw new BadRequestException({
-        code: 'APPLICATION_LOCKED',
-        message: 'Options cannot be modified after payment is completed.',
+      const paidCorrectionFee = await this.paymentModel.findOne({
+        where: {
+          applicationId: app.id,
+          feeCategory: 'CORRECTION_FEE',
+          status: PaymentTransactionStatus.SUCCESS,
+        },
       });
+      if (!paidCorrectionFee) {
+        throw new BadRequestException({
+          code: 'APPLICATION_LOCKED',
+          message:
+            'Options cannot be modified after payment is completed unless the Correction Fee is paid.',
+        });
+      }
     }
     if (dto.expectedVersion !== undefined && app.version !== dto.expectedVersion) {
       throw new ConflictException({
