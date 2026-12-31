@@ -17,6 +17,7 @@ import * as crypto from 'crypto';
 import { AdmissionType } from '../../admissions-platform/models/admission-type.model';
 import { AdmissionCycle } from '../../admissions-platform/models/admission-cycle.model';
 import { College } from '../../colleges/models/college.model';
+import { User } from '../../users/models/user.model';
 import { Application } from '../../applications/models/application.model';
 import { DefectMemo } from '../../admission-confirmation/models/defect-memo.model';
 import { SpotAdmissionSession } from './spot-admission-session.model';
@@ -52,8 +53,12 @@ export class CollegeSectionConversation extends Model<CollegeSectionConversation
   admissionCycleId: number;
 
   @ForeignKey(() => College)
-  @Column({ field: 'college_id', type: DataType.BIGINT.UNSIGNED, allowNull: false })
-  collegeId: number;
+  @Column({ field: 'college_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
+  collegeId: number | null;
+
+  @ForeignKey(() => User)
+  @Column({ field: 'recipient_user_id', type: DataType.BIGINT.UNSIGNED, allowNull: true })
+  recipientUserId: number | null;
 
   @Column({ field: 'section_name', type: DataType.STRING(120), allowNull: false })
   sectionName: string;
@@ -118,7 +123,10 @@ export class CollegeSectionConversation extends Model<CollegeSectionConversation
   updatedAt: Date;
 
   @BelongsTo(() => College)
-  college: College;
+  college: College | null;
+
+  @BelongsTo(() => User, 'recipientUserId')
+  recipientUser: User | null;
 
   @HasMany(() => CollegeSectionMessage)
   messages: CollegeSectionMessage[];

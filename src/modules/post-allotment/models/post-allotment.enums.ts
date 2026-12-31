@@ -1,0 +1,50 @@
+export enum CloseoutStatus {
+  PREVIEW = 'PREVIEW',
+  CONFIRMED = 'CONFIRMED',
+  SUPERSEDED = 'SUPERSEDED',
+}
+
+export enum QuotaProposalStatus {
+  DRAFT = 'DRAFT',
+  SUBMITTED = 'SUBMITTED',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum FinalCollegeSubmissionStatus {
+  SUBMITTED = 'SUBMITTED',
+  UNDER_SECTION_REVIEW = 'UNDER_SECTION_REVIEW',
+  RETURNED_WITH_DISCREPANCIES = 'RETURNED_WITH_DISCREPANCIES',
+  SECTION_APPROVED = 'SECTION_APPROVED',
+}
+
+export enum FinalDatasetStatus {
+  DRAFT_SNAPSHOT = 'DRAFT_SNAPSHOT',
+  APPROVED = 'APPROVED',
+  LOCKED = 'LOCKED',
+  SUPERSEDED = 'SUPERSEDED',
+}
+
+export enum FinalAdmissionSource {
+  CENTRAL_ALLOTMENT = 'CENTRAL_ALLOTMENT',
+  COLLEGE_QUOTA = 'COLLEGE_QUOTA',
+  SPOT_ADMISSION = 'SPOT_ADMISSION',
+}
+
+export enum ReconciliationBucket {
+  INCLUDED_EXAM_READY = 'INCLUDED_EXAM_READY',
+  HELD = 'HELD',
+  EXCLUDED = 'EXCLUDED',
+}
+
+export enum PostLockAmendmentStatus {
+  PENDING_APPROVAL = 'PENDING_APPROVAL',
+  APPROVED_APPLIED = 'APPROVED_APPLIED',
+  REJECTED = 'REJECTED',
+}
+
+export enum ExamHandoffFormat {
+  JSON = 'JSON',
+  CSV = 'CSV',
+}

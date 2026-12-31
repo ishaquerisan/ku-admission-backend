@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op, WhereOptions } from 'sequelize';
+import { Op, QueryTypes, WhereOptions } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import * as crypto from 'crypto';
 import {
@@ -2027,6 +2027,158 @@ export class ApplicationsService {
       ],
     });
 
+    const [allotments, spotAdmissions, quotaAdmissions, defectMemos, transferCertificates] =
+      await Promise.all([
+        this.sequelize.query<Record<string, unknown>>(
+          `
+          SELECT
+            sa.public_id AS publicId,
+            ar.round_number AS roundNumber,
+            ar.round_name AS roundName,
+            ar.round_type AS roundType,
+            arun.run_number AS runNumber,
+            arun.run_mode AS runMode,
+            col.name AS collegeName,
+            col.college_code AS collegeCode,
+            crs.programme_code AS programmeCode,
+            crs.programme_name AS programmeName,
+            sa.pool_code AS poolCode,
+            sa.category_code AS categoryCode,
+            sa.seat_type AS seatType,
+            sa.allotted_priority AS allottedPriority,
+            sa.rank_used AS rankUsed,
+            sa.status AS status,
+            sa.is_current AS isCurrent,
+            sa.allotted_at AS allottedAt,
+            ac.public_id AS confirmationPublicId,
+            ac.acceptance_reference AS acceptanceReference,
+            ac.response_status AS responseStatus,
+            ac.responded_at AS respondedAt,
+            ac.payment_status AS paymentStatus,
+            ac.reporting_status AS reportingStatus,
+            ac.reported_at AS reportedAt,
+            ac.document_verification_status AS documentVerificationStatus,
+            ac.joining_status AS joiningStatus,
+            ac.overall_status AS overallStatus
+          FROM student_allotments sa
+          INNER JOIN allotment_rounds ar ON ar.id = sa.allotment_round_id
+          INNER JOIN allotment_runs arun ON arun.id = sa.allotment_run_id
+          INNER JOIN college_course_offerings cco ON cco.id = sa.course_offering_id
+          INNER JOIN college_courses cc ON cc.id = cco.college_course_id
+          INNER JOIN colleges col ON col.id = cc.college_id
+          INNER JOIN courses crs ON crs.id = cc.course_id
+          LEFT JOIN admission_confirmations ac ON ac.student_allotment_id = sa.id
+          WHERE sa.application_id = :applicationId
+          ORDER BY sa.is_current DESC, ar.round_number DESC, sa.allotted_at DESC
+          `,
+          { replacements: { applicationId: app.id }, type: QueryTypes.SELECT },
+        ),
+        this.sequelize.query<Record<string, unknown>>(
+          `
+          SELECT
+            saa.public_id AS publicId,
+            saa.allocation_reference AS allocationReference,
+            sas.session_code AS sessionCode,
+            sas.approval_order_reference AS approvalOrderReference,
+            col.name AS collegeName,
+            col.college_code AS collegeCode,
+            crs.programme_code AS programmeCode,
+            crs.programme_name AS programmeName,
+            saa.pool_code AS poolCode,
+            saa.category_code AS categoryCode,
+            saa.seat_type AS seatType,
+            saa.status AS status,
+            saa.allocated_at AS allocatedAt,
+            saa.remarks AS remarks,
+            ac.joining_status AS joiningStatus,
+            ac.overall_status AS overallStatus
+          FROM spot_admission_allocations saa
+          INNER JOIN spot_admission_sessions sas ON sas.id = saa.session_id
+          INNER JOIN colleges col ON col.id = saa.college_id
+          INNER JOIN college_course_offerings cco ON cco.id = saa.course_offering_id
+          INNER JOIN college_courses cc ON cc.id = cco.college_course_id
+          INNER JOIN courses crs ON crs.id = cc.course_id
+          LEFT JOIN admission_confirmations ac ON ac.id = saa.admission_confirmation_id
+          WHERE saa.application_id = :applicationId
+          ORDER BY saa.allocated_at DESC
+          `,
+          { replacements: { applicationId: app.id }, type: QueryTypes.SELECT },
+        ),
+        this.sequelize.query<Record<string, unknown>>(
+          `
+          SELECT
+            cqp.public_id AS publicId,
+            cqp.proposal_reference AS proposalReference,
+            col.name AS collegeName,
+            col.college_code AS collegeCode,
+            crs.programme_code AS programmeCode,
+            crs.programme_name AS programmeName,
+            cqp.pool_code AS poolCode,
+            cqp.category_code AS categoryCode,
+            cqp.seat_type AS seatType,
+            cqp.policy_order_reference AS policyOrderReference,
+            cqp.evidence_reference AS evidenceReference,
+            cqp.student_consent_recorded AS studentConsentRecorded,
+            cqp.status AS status,
+            cqp.submitted_at AS submittedAt,
+            cqp.decided_at AS decidedAt,
+            cqp.decision_remarks AS decisionRemarks
+          FROM college_quota_proposals cqp
+          INNER JOIN colleges col ON col.id = cqp.college_id
+          INNER JOIN college_course_offerings cco ON cco.id = cqp.course_offering_id
+          INNER JOIN college_courses cc ON cc.id = cco.college_course_id
+          INNER JOIN courses crs ON crs.id = cc.course_id
+          WHERE cqp.application_id = :applicationId
+          ORDER BY cqp.created_at DESC
+          `,
+          { replacements: { applicationId: app.id }, type: QueryTypes.SELECT },
+        ),
+        this.sequelize.query<Record<string, unknown>>(
+          `
+          SELECT
+            dm.public_id AS publicId,
+            dm.memo_reference AS memoReference,
+            dm.document_code AS documentCode,
+            dm.defect_reason AS defectReason,
+            dm.required_corrective_action AS requiredCorrectiveAction,
+            dm.status AS status,
+            dm.is_blocking_joining AS isBlockingJoining,
+            dm.issued_at AS issuedAt,
+            dm.resolved_at AS resolvedAt,
+            dm.resolution_remarks AS resolutionRemarks,
+            col.name AS collegeName
+          FROM defect_memos dm
+          INNER JOIN admission_confirmations ac ON ac.id = dm.admission_confirmation_id
+          INNER JOIN colleges col ON col.id = ac.college_id
+          WHERE ac.application_id = :applicationId
+          ORDER BY dm.issued_at DESC
+          `,
+          { replacements: { applicationId: app.id }, type: QueryTypes.SELECT },
+        ),
+        this.sequelize.query<Record<string, unknown>>(
+          `
+          SELECT
+            tc.public_id AS publicId,
+            tc.tc_number AS tcNumber,
+            col.name AS collegeName,
+            crs.programme_name AS programmeName,
+            tc.issue_date AS issueDate,
+            tc.reason AS reason,
+            tc.status AS status,
+            tc.is_active AS isActive,
+            tc.version_number AS versionNumber
+          FROM transfer_certificates tc
+          INNER JOIN colleges col ON col.id = tc.college_id
+          LEFT JOIN college_course_offerings cco ON cco.id = tc.course_offering_id
+          LEFT JOIN college_courses cc ON cc.id = cco.college_course_id
+          LEFT JOIN courses crs ON crs.id = cc.course_id
+          WHERE tc.application_id = :applicationId
+          ORDER BY tc.created_at DESC
+          `,
+          { replacements: { applicationId: app.id }, type: QueryTypes.SELECT },
+        ),
+      ]);
+
     return {
       ...this.serializeFullApplication(app, completeness),
       indexEvaluations: evaluations.map((ev) => ({
@@ -2049,6 +2201,25 @@ export class ApplicationsService {
         calculationCompletedAt: ev.calculationCompletedAt,
         resultSnapshot: ev.resultSnapshot ?? null,
       })),
+      admissionJourney: {
+        allotments: allotments.map((r) => ({
+          ...r,
+          isCurrent: Boolean(r.isCurrent),
+        })),
+        spotAdmissions,
+        quotaAdmissions: quotaAdmissions.map((r) => ({
+          ...r,
+          studentConsentRecorded: Boolean(r.studentConsentRecorded),
+        })),
+        defectMemos: defectMemos.map((r) => ({
+          ...r,
+          isBlockingJoining: Boolean(r.isBlockingJoining),
+        })),
+        transferCertificates: transferCertificates.map((r) => ({
+          ...r,
+          isActive: Boolean(r.isActive),
+        })),
+      },
     };
   }
 

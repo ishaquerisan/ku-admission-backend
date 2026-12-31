@@ -871,7 +871,14 @@ export class SeatMatrixService {
         rem -= 1;
       }
 
-      const allocations = exact
+      const allocations: Array<{
+        categoryCode: string;
+        poolCode: string;
+        poolName: string;
+        seatType: SeatType;
+        percentageApplied?: number;
+        allocatedSeatCount: number;
+      }> = exact
         .sort((a, b) => a.idx - b.idx)
         .map((x) => ({
           categoryCode: x.categoryCode,
@@ -881,6 +888,15 @@ export class SeatMatrixService {
           percentageApplied: x.pct,
           allocatedSeatCount: x.floor,
         }));
+
+      // Default 2 Sports Quota additional seats per course (editable by Admin in Seat Matrix; excluded from CAP Allotment)
+      allocations.push({
+        categoryCode: 'SPORTS',
+        poolCode: 'SPORTS',
+        poolName: 'Sports Quota',
+        seatType: SeatType.ADDITIONAL,
+        allocatedSeatCount: 2,
+      });
 
       await this.saveOfferingSeatMatrix(
         cyclePublicId,

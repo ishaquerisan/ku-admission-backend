@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op } from 'sequelize';
+import { Op, QueryTypes } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import * as crypto from 'crypto';
 import { CollegesService } from '../colleges/colleges.service';
@@ -18,8 +18,18 @@ import { AdmissionCycle } from '../admissions-platform/models/admission-cycle.mo
 import { AdmissionType } from '../admissions-platform/models/admission-type.model';
 import { AdmissionCycleStatus } from '../admissions-platform/models/admissions-platform.enums';
 import { Application } from '../applications/models/application.model';
+import { ApplicationAcademicRecord } from '../applications/models/application-academic-record.model';
+import { ApplicationSubjectMark } from '../applications/models/application-subject-mark.model';
+import { ApplicationClaim } from '../applications/models/application-claim.model';
+import {
+  ApplicationDocument,
+  ApplicationDocumentStatus,
+} from '../applications/models/application-document.model';
+import { EducationBoard } from '../education-boards/models/education-board.model';
+import { AcademicStream } from '../academic-streams/models/academic-stream.model';
 import { StudentProfile } from '../student-profiles/models/student-profile.model';
 import { User } from '../users/models/user.model';
+import { isSectionStaffOnlyRoles } from '../../common/constants/permissions.constant';
 import { RankList } from '../rank-lists/models/rank-list.model';
 import { RankListEntry } from '../rank-lists/models/rank-list-entry.model';
 import { RankListStatus } from '../rank-lists/models/rank-lists.enums';
@@ -1333,12 +1343,36 @@ export class CollegeOperationsService {
       where: { rankListId: { [Op.in]: rankLists.map((r) => r.id) } },
       include: [{ model: Application, include: [StudentProfile] }],
       order: [['rankPosition', 'ASC']],
-      limit: 200,
+      limit: 300,
     });
+
+    // Exclude candidates who are already permanently joined or already hold an active spot allocation
+    const [permJoinedRows, activeSpotRows] = await Promise.all([
+      this.confirmationModel.findAll({
+        where: {
+          admissionCycleId: session.admissionCycleId,
+          joiningStatus: JoiningStatus.PERMANENTLY_JOINED,
+        },
+        attributes: ['applicationId'],
+      }),
+      this.spotAllocationModel.findAll({
+        where: {
+          admissionCycleId: session.admissionCycleId,
+          status: { [Op.in]: [SpotAllocationStatus.ALLOCATED, SpotAllocationStatus.CONFIRMED] },
+        },
+        attributes: ['applicationId'],
+      }),
+    ]);
+
+    const excludedAppIds = new Set<number>([
+      ...permJoinedRows.map((r) => r.applicationId),
+      ...activeSpotRows.map((r) => r.applicationId),
+    ]);
 
     const seenAppIds = new Set<number>();
     let rows = entries
       .filter((e) => {
+        if (excludedAppIds.has(e.applicationId)) return false;
         if (seenAppIds.has(e.applicationId)) return false;
         seenAppIds.add(e.applicationId);
         return true;
@@ -1366,6 +1400,92 @@ export class CollegeOperationsService {
     return rows;
   }
 
+  async getSpotCandidateDossier(
+    sessionPublicId: string,
+    applicationPublicId: string,
+    actor: AuthenticatedUser,
+  ) {
+    const session = await this.spotSessionModel.findOne({
+      where: { publicId: sessionPublicId },
+    });
+    if (!session) throw new NotFoundException('Spot admission session not found.');
+    await this.collegesService.assertCollegeAccess(actor, session.collegeId);
+
+    const app = await this.applicationModel.findOne({
+      where: { publicId: applicationPublicId },
+      include: [
+        { model: StudentProfile, include: [{ model: User, attributes: ['email', 'mobile'] }] },
+        {
+          model: ApplicationAcademicRecord,
+          include: [
+            { model: EducationBoard, attributes: ['boardName', 'boardCode'] },
+            { model: AcademicStream, attributes: ['streamName'] },
+            { model: ApplicationSubjectMark },
+          ],
+        },
+        { model: ApplicationClaim },
+        { model: ApplicationDocument },
+      ],
+    });
+    if (!app) throw new NotFoundException('Candidate application not found.');
+
+    const profile = app.studentProfile;
+    const academic = app.academicRecord;
+    const docs = (app.documents || []).filter(
+      (d) => d.documentStatus === ApplicationDocumentStatus.UPLOADED,
+    );
+
+    return {
+      student: {
+        applicationPublicId: app.publicId,
+        applicationNumber: app.applicationNumber,
+        applicationStatus: app.status,
+        fullName: profile?.fullName || '—',
+        dateOfBirth: profile?.dateOfBirth || null,
+        gender: profile?.gender || null,
+        nationality: profile?.nationality || null,
+        guardianName: profile?.guardianName || null,
+        guardianMobile: profile?.guardianMobile || null,
+        email: profile?.user?.email || null,
+        mobile: profile?.user?.mobile || null,
+      },
+      academic: academic
+        ? {
+            boardName: academic.board?.boardName || '—',
+            streamName: academic.stream?.streamName || '—',
+            qualifyingExamName: academic.qualifyingExamName,
+            registerNumber: academic.registerNumber,
+            passingYear: academic.passingYear,
+            resultStatus: academic.resultStatus,
+            attemptCount: academic.attemptCount ?? 1,
+            totalObtainedMarks: academic.totalObtainedMarks,
+            totalMaximumMarks: academic.totalMaximumMarks,
+            subjects: (academic.subjectMarks || []).map((sm) => ({
+              subjectName: sm.subjectNameSnapshot || 'Subject',
+              obtainedMarks: sm.obtainedMarks,
+              maximumMarks: String(sm.maximumMarksSnapshot),
+            })),
+          }
+        : null,
+      claims: (app.claims || []).map((c) => ({
+        publicId: c.publicId,
+        claimType: c.claimType,
+        claimCode: c.claimCode,
+        certificateNumber: c.certificateNumber,
+        issuingAuthority: c.issuingAuthority,
+        status: c.status,
+      })),
+      documents: docs.map((d) => ({
+        publicId: d.publicId,
+        documentCode: d.documentCode,
+        originalFileName: d.originalFileName,
+        mimeType: d.mimeType,
+        fileSizeBytes: d.fileSizeBytes,
+        uploadedAt: d.uploadedAt,
+      })),
+    };
+  }
+
   async allocateSpotSeat(
     sessionPublicId: string,
     dto: CreateSpotAllocationDto,
@@ -1390,14 +1510,23 @@ export class CollegeOperationsService {
       );
     }
 
-    if (
-      session.allowedPoolCodesJson &&
-      session.allowedPoolCodesJson.length > 0 &&
-      !session.allowedPoolCodesJson.includes(dto.poolCode)
-    ) {
-      throw new BadRequestException(
-        `Pool '${dto.poolCode}' is not authorised in this spot admission session.`,
+    if (session.allowedPoolCodesJson && session.allowedPoolCodesJson.length > 0) {
+      const normalizedAllowed = session.allowedPoolCodesJson.map((c) => c.trim().toUpperCase());
+      const reqPool = (dto.poolCode || '').trim().toUpperCase();
+      const reqCat = (dto.categoryCode || '').trim().toUpperCase();
+      const isPoolAuthorised = normalizedAllowed.some(
+        (allowed) =>
+          allowed === 'ALL' ||
+          allowed === reqPool ||
+          (reqCat && allowed === reqCat) ||
+          reqPool.startsWith(`${allowed}_`) ||
+          (reqCat && reqCat.startsWith(`${allowed}_`)),
       );
+      if (!isPoolAuthorised) {
+        throw new BadRequestException(
+          `Pool '${dto.poolCode}' (${dto.categoryCode || dto.poolCode}) is not authorised in this spot admission session.`,
+        );
+      }
     }
 
     const offering = await this.offeringModel.findOne({
@@ -1594,40 +1723,180 @@ export class CollegeOperationsService {
   }
 
   // ── 8. Internal Messaging (College ↔ University Sections) ────────────────
+  async listCollegeRecipients(actor: AuthenticatedUser) {
+    if (isCollegeScopedActor(actor)) {
+      throw new ForbiddenException('College users cannot list all university colleges.');
+    }
+    const rows = await this.sequelize.query<{
+      publicId: string;
+      collegeCode: string;
+      name: string;
+      district: string | null;
+    }>(
+      `
+      SELECT
+        c.public_id AS publicId,
+        c.college_code AS collegeCode,
+        c.name AS name,
+        c.district AS district
+      FROM colleges c
+      WHERE c.status = 'ACTIVE'
+      ORDER BY c.name ASC
+      `,
+      { type: QueryTypes.SELECT },
+    );
+    return rows;
+  }
+
+  async listSectionStaffRecipients(actor: AuthenticatedUser) {
+    if (isCollegeScopedActor(actor) || isSectionStaffOnlyRoles(actor.roles)) {
+      throw new ForbiddenException('Only University Administration can message Section Staff directly.');
+    }
+    const rows = await this.sequelize.query<{
+      publicId: string;
+      fullName: string;
+      email: string | null;
+      mobile: string | null;
+    }>(
+      `
+      SELECT DISTINCT
+        u.public_id AS publicId,
+        u.full_name AS fullName,
+        u.email AS email,
+        u.mobile AS mobile
+      FROM users u
+      INNER JOIN user_roles ur ON ur.user_id = u.id
+      INNER JOIN roles r ON r.id = ur.role_id
+      WHERE r.code = 'SECTION_STAFF'
+        AND u.status = 'ACTIVE'
+      ORDER BY u.full_name ASC
+      `,
+      { type: QueryTypes.SELECT },
+    );
+    return rows;
+  }
+
   async listConversations(
     actor: AuthenticatedUser,
     headers: { admissionTypeId?: string; admissionCycleId?: string },
-    query: { collegePublicId?: string; category?: string; status?: string },
+    query: {
+      collegePublicId?: string;
+      targetType?: 'ALL' | 'COLLEGE' | 'SECTION_STAFF';
+      category?: string;
+      status?: string;
+    },
   ) {
     const scope = await this.resolveScope(actor, headers, query.collegePublicId);
+    const isSectionOnly = isSectionStaffOnlyRoles(actor.roles);
     const where: Record<string, unknown> = {
       admissionCycleId: scope.admissionCycleId,
     };
-    if (scope.collegeId) where.collegeId = scope.collegeId;
+
+    if (scope.isCollegeActor) {
+      where.collegeId = scope.collegeId;
+    } else {
+      if (query.targetType === 'SECTION_STAFF') {
+        where.collegeId = null;
+      } else if (query.targetType === 'COLLEGE') {
+        where.collegeId = { [Op.ne]: null };
+      }
+      if (scope.collegeId) {
+        where.collegeId = scope.collegeId;
+      }
+      if (isSectionOnly) {
+        // Section Staff see all College threads + direct Admin<->Section Staff threads involving themselves
+        const existingOr = where[Op.or as unknown as string];
+        if (!existingOr && query.targetType === 'SECTION_STAFF') {
+          where[Op.or as unknown as string] = [
+            { recipientUserId: actor.id },
+            { createdBy: actor.id },
+          ];
+        } else if (!existingOr && !scope.collegeId && query.targetType !== 'COLLEGE') {
+          where[Op.or as unknown as string] = [
+            { collegeId: { [Op.ne]: null } },
+            { recipientUserId: actor.id },
+            { createdBy: actor.id },
+          ];
+        }
+      }
+    }
+
     if (query.category) where.category = query.category;
     if (query.status) where.status = query.status;
 
     const convs = await this.conversationModel.findAll({
       where,
-      include: [College],
+      include: [
+        College,
+        { model: User, as: 'recipientUser', attributes: ['publicId', 'fullName', 'email'] },
+        {
+          model: CollegeSectionMessage,
+          where: scope.isCollegeActor ? { isInternalSectionNote: false } : undefined,
+          required: false,
+          include: [{ model: User, attributes: ['publicId', 'fullName', 'email'] }],
+        },
+      ],
       order: [['lastMessageAt', 'DESC']],
     });
 
-    return convs.map((c) => ({
-      publicId: c.publicId,
-      conversationCode: c.conversationCode,
-      college: c.college
-        ? { publicId: c.college.publicId, name: c.college.name }
-        : null,
-      sectionName: c.sectionName,
-      category: c.category,
-      priority: c.priority,
-      subject: c.subject,
-      status: c.status,
-      lastMessageAt: c.lastMessageAt,
-      unread: scope.isCollegeActor ? c.unreadByCollege : c.unreadBySection,
-      createdAt: c.createdAt,
-    }));
+    return convs.map((c) => {
+      const visibleMsgs = [...(c.messages || [])].sort(
+        (a, b) => new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime(),
+      );
+      const firstMsg = visibleMsgs[0] || null;
+      const lastMsg = visibleMsgs[visibleMsgs.length - 1] || null;
+      const targetType: 'COLLEGE' | 'SECTION_STAFF' = c.collegeId ? 'COLLEGE' : 'SECTION_STAFF';
+
+      let receiverLabel = c.sectionName;
+      if (targetType === 'SECTION_STAFF') {
+        receiverLabel = c.recipientUser
+          ? `Section Staff: ${c.recipientUser.fullName}`
+          : c.sectionName;
+      } else if (firstMsg?.senderSide === MessageSenderSide.SECTION) {
+        receiverLabel = c.college
+          ? `${c.college.name}${c.college.collegeCode ? ` (${c.college.collegeCode})` : ''}`
+          : 'College';
+      } else {
+        receiverLabel = c.sectionName || 'University Section';
+      }
+
+      return {
+        publicId: c.publicId,
+        conversationCode: c.conversationCode,
+        targetType,
+        college: c.college
+          ? {
+              publicId: c.college.publicId,
+              collegeCode: c.college.collegeCode,
+              name: c.college.name,
+            }
+          : null,
+        recipientStaff: c.recipientUser
+          ? {
+              publicId: c.recipientUser.publicId,
+              fullName: c.recipientUser.fullName,
+              email: c.recipientUser.email,
+            }
+          : null,
+        receiverLabel,
+        sectionName: c.sectionName,
+        category: c.category,
+        priority: c.priority,
+        subject: c.subject,
+        status: c.status,
+        lastMessageAt: c.lastMessageAt,
+        unread: scope.isCollegeActor ? c.unreadByCollege : c.unreadBySection,
+        startedByName: firstMsg?.sender?.fullName || null,
+        startedByEmail: firstMsg?.sender?.email || null,
+        startedBySide: firstMsg?.senderSide || null,
+        lastSenderName: lastMsg?.sender?.fullName || null,
+        lastSenderEmail: lastMsg?.sender?.email || null,
+        lastSenderSide: lastMsg?.senderSide || null,
+        lastMessagePreview: lastMsg?.body ? lastMsg.body.slice(0, 120) : null,
+        messageCount: visibleMsgs.length,
+        createdAt: c.createdAt,
+      };
+    });
   }
 
   async createConversation(
@@ -1637,8 +1906,27 @@ export class CollegeOperationsService {
     meta: RequestMeta,
   ) {
     const scope = await this.resolveScope(actor, headers, dto.collegePublicId);
-    const collegeId = await this.getCollegeIdForMutation(actor, dto.collegePublicId);
     const isCollege = isCollegeScopedActor(actor);
+
+    let collegeId: number | null = null;
+    let recipientUserId: number | null = null;
+
+    if (!isCollege && dto.recipientUserPublicId) {
+      if (isSectionStaffOnlyRoles(actor.roles)) {
+        throw new ForbiddenException(
+          'Section Staff can only start new messages with Colleges. You can reply to messages sent to you by Admin.',
+        );
+      }
+      const recipient = await this.sequelize.models.User.findOne({
+        where: { publicId: dto.recipientUserPublicId },
+      }) as User | null;
+      if (!recipient) {
+        throw new NotFoundException('Selected Section Staff recipient not found.');
+      }
+      recipientUserId = recipient.id;
+    } else {
+      collegeId = await this.getCollegeIdForMutation(actor, dto.collegePublicId);
+    }
 
     const linkedApp = dto.linkedApplicationPublicId
       ? await this.applicationModel.findOne({
@@ -1665,20 +1953,23 @@ export class CollegeOperationsService {
           admissionTypeId: scope.admissionTypeId,
           admissionCycleId: scope.admissionCycleId,
           collegeId,
-          sectionName: dto.sectionName.trim(),
+          recipientUserId,
+          sectionName: dto.sectionName.trim() || 'University Admission Section',
           category: dto.category,
           priority: dto.priority,
           subject: dto.subject.trim(),
           linkedApplicationId: linkedApp?.id || null,
           linkedDefectMemoId: linkedMemo?.id || null,
           linkedSpotSessionId: linkedSpot?.id || null,
-          status: isCollege
+          status: recipientUserId
             ? ConversationStatus.AWAITING_SECTION
-            : ConversationStatus.AWAITING_COLLEGE,
+            : isCollege
+              ? ConversationStatus.AWAITING_SECTION
+              : ConversationStatus.AWAITING_COLLEGE,
           createdBy: actor.id,
           lastMessageAt: new Date(),
-          unreadByCollege: !isCollege,
-          unreadBySection: isCollege,
+          unreadByCollege: Boolean(collegeId && !isCollege),
+          unreadBySection: Boolean(recipientUserId || isCollege),
         } as CollegeSectionConversation,
         { transaction },
       );
@@ -1707,7 +1998,12 @@ export class CollegeOperationsService {
       resourceType: 'conversation',
       resourcePublicId: created.publicId,
       outcome: AuditOutcome.SUCCESS,
-      summary: { conversationCode, sectionName: created.sectionName, category: created.category },
+      summary: {
+        conversationCode,
+        targetType: recipientUserId ? 'SECTION_STAFF' : 'COLLEGE',
+        sectionName: created.sectionName,
+        category: created.category,
+      },
       meta,
     });
 
@@ -1720,12 +2016,29 @@ export class CollegeOperationsService {
   ) {
     const conv = await this.conversationModel.findOne({
       where: { publicId: conversationPublicId },
-      include: [College],
+      include: [
+        College,
+        { model: User, as: 'recipientUser', attributes: ['publicId', 'fullName', 'email'] },
+      ],
     });
     if (!conv) throw new NotFoundException('Conversation not found.');
-    await this.collegesService.assertCollegeAccess(actor, conv.collegeId);
 
     const isCollege = isCollegeScopedActor(actor);
+    if (conv.collegeId) {
+      await this.collegesService.assertCollegeAccess(actor, conv.collegeId);
+    } else {
+      if (isCollege) {
+        throw new ForbiddenException('Access denied to internal section staff conversation.');
+      }
+      if (
+        isSectionStaffOnlyRoles(actor.roles) &&
+        conv.recipientUserId !== actor.id &&
+        conv.createdBy !== actor.id
+      ) {
+        throw new ForbiddenException('Access denied to another staff member conversation.');
+      }
+    }
+
     if (isCollege && conv.unreadByCollege) {
       conv.unreadByCollege = false;
       await conv.save();
@@ -1746,12 +2059,43 @@ export class CollegeOperationsService {
       order: [['sentAt', 'ASC']],
     });
 
+    const firstMsg = messages[0] || null;
+    const targetType: 'COLLEGE' | 'SECTION_STAFF' = conv.collegeId ? 'COLLEGE' : 'SECTION_STAFF';
+    let receiverLabel = conv.sectionName;
+    if (targetType === 'SECTION_STAFF') {
+      receiverLabel = conv.recipientUser
+        ? `Section Staff: ${conv.recipientUser.fullName}`
+        : conv.sectionName;
+    } else if (firstMsg?.senderSide === MessageSenderSide.SECTION) {
+      receiverLabel = conv.college
+        ? `${conv.college.name}${conv.college.collegeCode ? ` (${conv.college.collegeCode})` : ''}`
+        : 'College';
+    } else {
+      receiverLabel = conv.sectionName || 'University Section';
+    }
+
     return {
       publicId: conv.publicId,
       conversationCode: conv.conversationCode,
+      targetType,
       college: conv.college
-        ? { publicId: conv.college.publicId, name: conv.college.name }
+        ? {
+            publicId: conv.college.publicId,
+            collegeCode: conv.college.collegeCode,
+            name: conv.college.name,
+          }
         : null,
+      recipientStaff: conv.recipientUser
+        ? {
+            publicId: conv.recipientUser.publicId,
+            fullName: conv.recipientUser.fullName,
+            email: conv.recipientUser.email,
+          }
+        : null,
+      receiverLabel,
+      startedByName: firstMsg?.sender?.fullName || null,
+      startedByEmail: firstMsg?.sender?.email || null,
+      startedBySide: firstMsg?.senderSide || null,
       sectionName: conv.sectionName,
       category: conv.category,
       priority: conv.priority,
@@ -1762,6 +2106,8 @@ export class CollegeOperationsService {
         publicId: m.publicId,
         senderSide: m.senderSide,
         senderName: m.sender?.fullName || 'User',
+        senderEmail: m.sender?.email || null,
+        sectionName: m.senderSide === MessageSenderSide.SECTION ? conv.sectionName : null,
         body: m.body,
         isInternalSectionNote: m.isInternalSectionNote,
         sentAt: m.sentAt,
@@ -1779,9 +2125,23 @@ export class CollegeOperationsService {
       where: { publicId: conversationPublicId },
     });
     if (!conv) throw new NotFoundException('Conversation not found.');
-    await this.collegesService.assertCollegeAccess(actor, conv.collegeId);
 
     const isCollege = isCollegeScopedActor(actor);
+    if (conv.collegeId) {
+      await this.collegesService.assertCollegeAccess(actor, conv.collegeId);
+    } else {
+      if (isCollege) {
+        throw new ForbiddenException('Access denied to internal section staff conversation.');
+      }
+      if (
+        isSectionStaffOnlyRoles(actor.roles) &&
+        conv.recipientUserId !== actor.id &&
+        conv.createdBy !== actor.id
+      ) {
+        throw new ForbiddenException('Access denied to another staff member conversation.');
+      }
+    }
+
     const isInternalNote = !isCollege && Boolean(dto.isInternalSectionNote);
 
     await this.sequelize.transaction(async (transaction) => {
@@ -1801,7 +2161,10 @@ export class CollegeOperationsService {
 
       conv.lastMessageAt = new Date();
       if (!isInternalNote) {
-        if (isCollege) {
+        if (!conv.collegeId) {
+          conv.unreadBySection = true;
+          conv.status = dto.status || ConversationStatus.AWAITING_SECTION;
+        } else if (isCollege) {
           conv.unreadBySection = true;
           conv.status = dto.status || ConversationStatus.AWAITING_SECTION;
         } else {

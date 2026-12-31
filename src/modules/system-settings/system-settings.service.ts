@@ -24,6 +24,7 @@ const SUPER_ADMIN_ONLY_KEYS = new Set([
   'college_admission_open',
   'college_spot_admission_open',
   'allotment_fee_payment_open',
+  'final_admitted_verification_open',
 ]);
 
 @Injectable()

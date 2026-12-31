@@ -53,6 +53,7 @@ export enum SectionMemoStatus {
 
 export enum SpecialRouteCategory {
   COMMUNITY_MINORITY = 'COMMUNITY_MINORITY',
+  MANAGEMENT = 'MANAGEMENT',
   SPORTS = 'SPORTS',
   DISABILITY = 'DISABILITY',
   EX_SERVICE = 'EX_SERVICE',

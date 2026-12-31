@@ -36,6 +36,7 @@ import { AllotmentModule } from './modules/allotment/allotment.module';
 import { AdmissionConfirmationModule } from './modules/admission-confirmation/admission-confirmation.module';
 import { CollegeOperationsModule } from './modules/college-operations/college-operations.module';
 import { SectionAdminModule } from './modules/section-admin/section-admin.module';
+import { PostAllotmentModule } from './modules/post-allotment/post-allotment.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
@@ -103,6 +104,8 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
     CollegeOperationsModule,
     // Level 11
     SectionAdminModule,
+    // Level 12
+    PostAllotmentModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

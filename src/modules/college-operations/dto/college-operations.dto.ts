@@ -199,10 +199,15 @@ export class CreateSpotAllocationDto {
 }
 
 export class CreateConversationDto {
-  @ApiPropertyOptional({ description: 'Required only when university section initiates a conversation.' })
+  @ApiPropertyOptional({ description: 'Required when university section initiates a conversation with a college.' })
   @IsOptional()
   @IsString()
   collegePublicId?: string;
+
+  @ApiPropertyOptional({ description: 'Required when admin initiates a direct conversation with a Section Staff member.' })
+  @IsOptional()
+  @IsString()
+  recipientUserPublicId?: string;
 
   @ApiProperty({ example: 'UG Admission Section' })
   @IsString()

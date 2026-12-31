@@ -293,7 +293,15 @@ export class AllotmentService {
         const college = cc?.college;
         const course = cc?.course;
         const pools = (m.details ?? [])
-          .filter((d) => d.allocatedSeatCount > 0)
+          .filter((d) => {
+            if (d.allocatedSeatCount <= 0) return false;
+            const pCode = d.poolCode.toUpperCase();
+            const cCode = (d.subcategory?.code ?? d.category?.code ?? 'OPEN').toUpperCase();
+            return (
+              !['SPORTS', 'ADD_SPORTS', 'MANAGEMENT', 'COMMUNITY', 'COMMUNITY_MINORITY', 'NRI'].includes(pCode) &&
+              !['SPORTS', 'ADD_SPORTS', 'MANAGEMENT', 'COMMUNITY', 'COMMUNITY_MINORITY', 'NRI'].includes(cCode)
+            );
+          })
           .sort((a, b) => a.id - b.id)
           .map((d) => {
             const catCode = (d.subcategory?.code ?? d.category?.code ?? 'OPEN').toUpperCase();
@@ -635,7 +643,15 @@ export class AllotmentService {
 
       for (const d of m.details ?? []) {
         if (d.allocatedSeatCount <= 0) continue;
+        const pCode = d.poolCode.toUpperCase();
         const catCode = (d.subcategory?.code ?? d.category?.code ?? 'OPEN').toUpperCase();
+        // Exclude non-CAP college quota pools (Sports, Management, Community, NRI) from Central Allotment
+        if (
+          ['SPORTS', 'ADD_SPORTS', 'MANAGEMENT', 'COMMUNITY', 'COMMUNITY_MINORITY', 'NRI'].includes(pCode) ||
+          ['SPORTS', 'ADD_SPORTS', 'MANAGEMENT', 'COMMUNITY', 'COMMUNITY_MINORITY', 'NRI'].includes(catCode)
+        ) {
+          continue;
+        }
         const poolKey = `${m.courseOfferingId}:${d.poolCode}:${catCode}:${d.seatType}`;
         const lockedPermSeats = permJoinedByPool.get(poolKey) ?? 0;
         const availableCapacity = Math.max(0, d.allocatedSeatCount - lockedPermSeats);

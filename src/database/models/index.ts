@@ -140,6 +140,14 @@ import { TrialRegistration } from '../../modules/section-admin/models/trial-regi
 import { SectionAdmissionMemo } from '../../modules/section-admin/models/section-admission-memo.model';
 import { SpecialAdmissionRoute } from '../../modules/section-admin/models/special-admission-route.model';
 import { SpecialRouteApplication } from '../../modules/section-admin/models/special-route-application.model';
+// Level 12 — Post-Third Allotment Completion, Quota Proposals, Final Register & Exam-Ready Dataset
+import { PostAllotmentCloseout } from '../../modules/post-allotment/models/post-allotment-closeout.model';
+import { CollegeQuotaProposal } from '../../modules/post-allotment/models/college-quota-proposal.model';
+import { FinalCollegeSubmission } from '../../modules/post-allotment/models/final-college-submission.model';
+import { FinalAdmissionDataset } from '../../modules/post-allotment/models/final-admission-dataset.model';
+import { FinalJoinedStudentRecord } from '../../modules/post-allotment/models/final-joined-student-record.model';
+import { PostLockAmendment } from '../../modules/post-allotment/models/post-lock-amendment.model';
+import { ExamHandoffBatch } from '../../modules/post-allotment/models/exam-handoff-batch.model';
 
 export const ALL_MODELS = [
   // Level 1
@@ -281,4 +289,12 @@ export const ALL_MODELS = [
   SectionAdmissionMemo,
   SpecialAdmissionRoute,
   SpecialRouteApplication,
+  // Level 12
+  PostAllotmentCloseout,
+  CollegeQuotaProposal,
+  FinalCollegeSubmission,
+  FinalAdmissionDataset,
+  FinalJoinedStudentRecord,
+  PostLockAmendment,
+  ExamHandoffBatch,
 ];

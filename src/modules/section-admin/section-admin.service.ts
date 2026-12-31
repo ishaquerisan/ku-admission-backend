@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op } from 'sequelize';
+import { Op, QueryTypes } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import * as crypto from 'crypto';
 import { AdmissionCycle } from '../admissions-platform/models/admission-cycle.model';
@@ -2099,21 +2099,60 @@ export class SectionAdminService {
       order: [['createdAt', 'DESC']],
     });
 
-    return routes.map((r) => ({
-      publicId: r.publicId,
-      routeCode: r.routeCode,
-      routeName: r.routeName,
-      routeCategory: r.routeCategory,
-      policyOrderReference: r.policyOrderReference,
-      seatPoolCode: r.seatPoolCode,
-      isAdditionalOverIntake: r.isAdditionalOverIntake,
-      participatesInCentralAllotment: r.participatesInCentralAllotment,
-      responsibleSection: r.responsibleSection,
-      rulesConfig: r.rulesConfigJson,
-      status: r.status,
-      applicationCount: (r.applications || []).length,
-      createdAt: r.createdAt,
-    }));
+    const quotaProposals = await this.sequelize.query<{
+      poolCode: string;
+      categoryCode: string;
+      policyOrderReference: string;
+      status: string;
+    }>(
+      `
+      SELECT
+        pool_code AS poolCode,
+        category_code AS categoryCode,
+        policy_order_reference AS policyOrderReference,
+        status AS status
+      FROM college_quota_proposals
+      WHERE admission_cycle_id = :cycleId
+      `,
+      { replacements: { cycleId: cycle.id }, type: QueryTypes.SELECT },
+    );
+
+    return routes.map((r) => {
+      const routePool = (r.seatPoolCode || r.routeCategory || '').trim().toUpperCase();
+      const routeCat = (r.routeCategory || '').trim().toUpperCase();
+      const routeOrder = (r.policyOrderReference || '').trim().toUpperCase();
+
+      const matchedProposals = quotaProposals.filter((p) => {
+        const pPool = (p.poolCode || '').trim().toUpperCase();
+        const pCat = (p.categoryCode || '').trim().toUpperCase();
+        const pOrder = (p.policyOrderReference || '').trim().toUpperCase();
+        return (
+          (routeOrder && pOrder === routeOrder) ||
+          (routePool && (pPool === routePool || pCat === routePool)) ||
+          (routeCat && (pPool === routeCat || pCat === routeCat))
+        );
+      });
+
+      const directAppCount = (r.applications || []).length;
+      const totalClaims = directAppCount + matchedProposals.length;
+
+      return {
+        publicId: r.publicId,
+        routeCode: r.routeCode,
+        routeName: r.routeName,
+        routeCategory: r.routeCategory,
+        policyOrderReference: r.policyOrderReference,
+        seatPoolCode: r.seatPoolCode,
+        isAdditionalOverIntake: r.isAdditionalOverIntake,
+        participatesInCentralAllotment: r.participatesInCentralAllotment,
+        responsibleSection: r.responsibleSection,
+        rulesConfig: r.rulesConfigJson,
+        status: r.status,
+        applicationCount: totalClaims,
+        proposalCount: matchedProposals.length,
+        createdAt: r.createdAt,
+      };
+    });
   }
 
   async createSpecialRoute(

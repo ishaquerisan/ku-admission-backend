@@ -188,6 +188,7 @@ describe('SectionAdminService (Level 11 maker-checker, refunds, corrections & pr
       memoModel: {
         findOne: jest.fn().mockResolvedValue({
           publicId: 'memo-1',
+          memoType: 'RE_ADMIT',
           createdBy: staffA.id,
           status: SectionMemoStatus.PENDING_APPROVAL,
         }),
@@ -198,7 +199,7 @@ describe('SectionAdminService (Level 11 maker-checker, refunds, corrections & pr
       service.decideMemo(
         'memo-1',
         { action: 'APPROVE_AND_ISSUE', remarks: 'Self approve' },
-        staffA,
+        { ...staffA, roles: [] },
         meta,
       ),
     ).rejects.toThrow(ForbiddenException);

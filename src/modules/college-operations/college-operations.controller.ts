@@ -310,6 +310,21 @@ export class CollegeOperationsController {
     });
   }
 
+  @Get('spot-admissions/sessions/:sessionPublicId/candidates/:applicationPublicId/dossier')
+  @RequirePermissions(PERMISSIONS.COLLEGE_SPOT_ADMISSION_MANAGE)
+  @ResponseMessage('Candidate verification dossier fetched successfully')
+  getSpotCandidateDossier(
+    @Param('sessionPublicId') sessionPublicId: string,
+    @Param('applicationPublicId') applicationPublicId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.service.getSpotCandidateDossier(
+      sessionPublicId,
+      applicationPublicId,
+      actor,
+    );
+  }
+
   @Post('spot-admissions/sessions/:sessionPublicId/allocations')
   @RequirePermissions(PERMISSIONS.COLLEGE_SPOT_ADMISSION_MANAGE)
   @ResponseMessage('Spot admission seat allocated successfully')
@@ -343,6 +358,20 @@ export class CollegeOperationsController {
     );
   }
 
+  @Get('messages/recipients/colleges')
+  @RequirePermissions(PERMISSIONS.COLLEGE_MESSAGES_MANAGE)
+  @ResponseMessage('College message recipients fetched successfully')
+  listCollegeRecipients(@CurrentUser() actor: AuthenticatedUser) {
+    return this.service.listCollegeRecipients(actor);
+  }
+
+  @Get('messages/recipients/section-staff')
+  @RequirePermissions(PERMISSIONS.COLLEGE_MESSAGES_MANAGE)
+  @ResponseMessage('Section staff message recipients fetched successfully')
+  listSectionStaffRecipients(@CurrentUser() actor: AuthenticatedUser) {
+    return this.service.listSectionStaffRecipients(actor);
+  }
+
   @Get('messages')
   @RequirePermissions(PERMISSIONS.COLLEGE_MESSAGES_MANAGE)
   @ResponseMessage('College-section conversations fetched successfully')
@@ -351,13 +380,14 @@ export class CollegeOperationsController {
     @Headers('x-admission-type-id') admissionTypeId?: string,
     @Headers('x-admission-cycle-id') admissionCycleId?: string,
     @Query('collegePublicId') collegePublicId?: string,
+    @Query('targetType') targetType?: 'ALL' | 'COLLEGE' | 'SECTION_STAFF',
     @Query('category') category?: string,
     @Query('status') status?: string,
   ) {
     return this.service.listConversations(
       actor,
       { admissionTypeId, admissionCycleId },
-      { collegePublicId, category, status },
+      { collegePublicId, targetType, category, status },
     );
   }
 
