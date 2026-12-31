@@ -30,7 +30,11 @@ import { AuthService } from '../auth/auth.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
 import { AuditOutcome } from '../audit-logs/models/audit-log.model';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
-import { ROLE_CODES } from '../../common/constants/permissions.constant';
+import {
+  isSectionStaffOnlyRoles,
+  ROLE_CODES,
+  SECTION_STAFF_ALLOWED_PERMISSIONS,
+} from '../../common/constants/permissions.constant';
 import {
   buildPaginationMeta,
   RequestMeta,
@@ -595,6 +599,11 @@ export class UsersService {
       if (!permByCode.has(code)) {
         throw new BadRequestException(`Unknown permission code: ${code}`);
       }
+      if (!SECTION_STAFF_ALLOWED_PERMISSIONS.has(code)) {
+        throw new BadRequestException(
+          `Permission '${code}' is restricted to Super Admin and cannot be assigned to Section Staff.`,
+        );
+      }
     }
 
     const rolePermCodes = new Set<string>();
@@ -674,6 +683,15 @@ export class UsersService {
         effectiveSet.add(code);
       } else if (sp.effect === StaffPermissionEffect.DENY) {
         effectiveSet.delete(code);
+      }
+    }
+
+    const roleCodes = (user.roles || []).map((r) => r.code);
+    if (isSectionStaffOnlyRoles(roleCodes)) {
+      for (const code of Array.from(effectiveSet)) {
+        if (!SECTION_STAFF_ALLOWED_PERMISSIONS.has(code)) {
+          effectiveSet.delete(code);
+        }
       }
     }
 

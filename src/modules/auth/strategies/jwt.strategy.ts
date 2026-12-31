@@ -8,6 +8,10 @@ import { StaffPermission, StaffPermissionEffect } from '../../users/models/staff
 import { Role } from '../../roles/models/role.model';
 import { Permission } from '../../permissions/models/permission.model';
 import { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
+import {
+  isSectionStaffOnlyRoles,
+  SECTION_STAFF_ALLOWED_PERMISSIONS,
+} from '../../../common/constants/permissions.constant';
 
 export interface JwtPayload {
   sub: string;
@@ -65,6 +69,14 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         permissionSet.add(code);
       } else if (sp.effect === StaffPermissionEffect.DENY) {
         permissionSet.delete(code);
+      }
+    }
+
+    if (isSectionStaffOnlyRoles(roleCodes)) {
+      for (const code of Array.from(permissionSet)) {
+        if (!SECTION_STAFF_ALLOWED_PERMISSIONS.has(code)) {
+          permissionSet.delete(code);
+        }
       }
     }
 

@@ -176,7 +176,10 @@ export class AllotmentService {
     return this.roundModel.findAll({
       where: { admissionCycleId: cycle.id },
       include: [{ model: AllotmentRun }],
-      order: [['roundNumber', 'ASC']],
+      order: [
+        ['createdAt', 'DESC'],
+        ['roundNumber', 'DESC'],
+      ],
     });
   }
 

@@ -29,6 +29,10 @@ import {
   sha256Hash,
 } from '../../common/utils/security.util';
 import { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
+import {
+  isSectionStaffOnlyRoles,
+  SECTION_STAFF_ALLOWED_PERMISSIONS,
+} from '../../common/constants/permissions.constant';
 
 export interface AuthTokenResult {
   accessToken: string;
@@ -496,6 +500,15 @@ export class AuthService {
         permissionSet.add(code);
       } else if (sp.effect === StaffPermissionEffect.DENY) {
         permissionSet.delete(code);
+      }
+    }
+
+    const roleCodes = (user.roles || []).map((r) => r.code);
+    if (isSectionStaffOnlyRoles(roleCodes)) {
+      for (const code of Array.from(permissionSet)) {
+        if (!SECTION_STAFF_ALLOWED_PERMISSIONS.has(code)) {
+          permissionSet.delete(code);
+        }
       }
     }
 

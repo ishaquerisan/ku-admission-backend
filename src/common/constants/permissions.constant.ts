@@ -269,4 +269,78 @@ export const PERMISSIONS = {
   SECTION_REPORTS_EXPORT: 'section.reports.export',
 } as const;
 
+/**
+ * Permissions strictly scoped to the 9 Section Module Capabilities.
+ * Super Admin-only modules (academic_streams, academic_subjects, users, roles,
+ * system_settings, eligibility rules, rank lists, allotment runs, etc.) are excluded.
+ */
+export const SECTION_STAFF_ALLOWED_PERMISSIONS = new Set<string>([
+  // 1. Live Admission Statistics
+  'dashboard.read',
+  'admission_reports.view',
+  'section.dashboard.view',
+  'section.statistics.view',
+  'section.work_queue.view',
+  'section.reports.export',
+  // 2. Verify & Edit Student Profiles
+  'section.students.view',
+  'section.students.verify',
+  'section.students.edit',
+  'applications.read',
+  'applications.search',
+  'applications.view_documents',
+  'student_profiles.read',
+  'student_profiles.search',
+  // 3. Process Correction Requests
+  'section.corrections.process',
+  // 4. Handle Refunds
+  'section.refunds.view',
+  'section.refunds.process',
+  'payment.view_university_scope',
+  'payment.reconcile',
+  // 5. Manage Affiliated Colleges & Programmes
+  'colleges.read',
+  'colleges.create',
+  'colleges.update',
+  'colleges.change_status',
+  'courses.read',
+  'courses.create',
+  'courses.update',
+  'courses.change_status',
+  'college_course_offerings.read',
+  'college_course_offerings.create',
+  'college_course_offerings.update',
+  'affiliations.read',
+  // 6. Trial Student Registration
+  'section.trial_registration.manage',
+  // 7. Issue Re-Admit & Reconsider Memos
+  'section.memos.issue',
+  'section.memos.approve',
+  'defect_memo.view',
+  'defect_memo.resolve',
+  // 8. Verify & Update Seat Matrices
+  'seat_matrix.view',
+  'seat_matrix.generate',
+  'seat_matrix.validate',
+  'seat_matrix.submit',
+  'seat_matrix.approve',
+  'seat_matrix.adjust.request',
+  'seat_matrix.adjust.approve',
+  'seat_matrix.publish',
+  // 9. Update Vacancies During Spot Admissions
+  'college.vacancy.view',
+  'college.spot_admission.configure',
+  'college.spot_admission.manage',
+  'college.students.view',
+  'allotment.vacancy.view',
+]);
+
+export function isSectionStaffOnlyRoles(roleCodes: string[]): boolean {
+  return (
+    roleCodes.includes(ROLE_CODES.SECTION_STAFF) &&
+    !roleCodes.includes(ROLE_CODES.SUPER_ADMIN) &&
+    !roleCodes.includes(ROLE_CODES.UNIVERSITY_ADMIN)
+  );
+}
+
 export const REFRESH_TOKEN_COOKIE_NAME = 'ku_refresh_token';
