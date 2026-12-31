@@ -21,7 +21,8 @@
     "db:migrate:undo": "sequelize-cli db:migrate:undo",
     "seed": "sequelize-cli db:seed:all",
     "db:seed:undo": "sequelize-cli db:seed:undo:all",
-    "seed:super-admin": "ts-node -r tsconfig-paths/register src/database/scripts/bootstrap-super-admin.ts"
+    "seed:super-admin": "ts-node -r tsconfig-paths/register src/database/scripts/bootstrap-super-admin.ts",
+    "seed:super-admin:prod": "node dist/database/scripts/bootstrap-super-admin.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.12",

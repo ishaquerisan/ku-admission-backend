@@ -1,8 +1,17 @@
+const fs = require('fs');
 const path = require('path');
 
+const srcConfigPath = path.resolve('src', 'config', 'database.cli.config.js');
+const distConfigPath = path.resolve('dist', 'config', 'database.cli.config.js');
+const useDist =
+  (!fs.existsSync(srcConfigPath) && fs.existsSync(distConfigPath)) ||
+  (process.env.NODE_ENV === 'production' && fs.existsSync(distConfigPath));
+
+const rootDir = useDist ? 'dist' : 'src';
+
 module.exports = {
-  config: path.resolve('src', 'config', 'database.cli.config.js'),
-  'models-path': path.resolve('src', 'database', 'models'),
-  'seeders-path': path.resolve('src', 'database', 'seeders'),
-  'migrations-path': path.resolve('src', 'database', 'migrations'),
+  config: path.resolve(rootDir, 'config', 'database.cli.config.js'),
+  'models-path': path.resolve(rootDir, 'database', 'models'),
+  'seeders-path': path.resolve(rootDir, 'database', 'seeders'),
+  'migrations-path': path.resolve(rootDir, 'database', 'migrations'),
 };
