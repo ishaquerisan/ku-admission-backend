@@ -26,14 +26,23 @@ export class DefaultOtpDeliveryProvider implements OtpDeliveryProvider {
 
   async sendOtp(payload: OtpDeliveryPayload): Promise<OtpDeliveryResult> {
     const nodeEnv = this.configService.get<string>('nodeEnv', 'development');
-    const devLogOtp =
-      nodeEnv !== 'production' && process.env.DEV_LOG_OTP === 'true';
+    const logOtpFlag = (
+      this.configService.get<string>('DEV_LOG_OTP') ??
+      process.env.DEV_LOG_OTP ??
+      ''
+    )
+      .trim()
+      .toLowerCase();
 
-    if (devLogOtp) {
+    const shouldLogOtp =
+      logOtpFlag === 'true' ||
+      (nodeEnv !== 'production' && logOtpFlag !== 'false');
+
+    if (shouldLogOtp) {
       this.logger.warn(
-        `[DEV-ONLY OTP ADAPTER] Channel=${payload.channel} User=${payload.userPublicId} OTP = ${payload.otp}`,
+        `[OTP CONSOLE ADAPTER] Channel=${payload.channel} Destination=${payload.destination} User=${payload.userPublicId} OTP = ${payload.otp}`,
       );
-      return { delivered: true, provider: 'dev-log-adapter' };
+      return { delivered: true, provider: 'console-log-adapter' };
     }
 
     // External SMS/Email provider integration hook (configure SMTP/SMS gateway in production)

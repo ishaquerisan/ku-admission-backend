@@ -21,7 +21,8 @@
     "db:migrate:undo": "sequelize-cli db:migrate:undo",
     "seed": "sequelize-cli db:seed:all",
     "db:seed:undo": "sequelize-cli db:seed:undo:all",
-    "seed:super-admin": "ts-node -r tsconfig-paths/register src/database/scripts/bootstrap-super-admin.ts",
+    "seed:super-admin": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('dist/database/scripts/bootstrap-super-admin.js')){require('./dist/database/scripts/bootstrap-super-admin.js');}else{cp.execSync('npx ts-node -r tsconfig-paths/register src/database/scripts/bootstrap-super-admin.ts',{stdio:'inherit'});}\"",
+    "seed:super-admin:dev": "ts-node -r tsconfig-paths/register src/database/scripts/bootstrap-super-admin.ts",
     "seed:super-admin:prod": "node dist/database/scripts/bootstrap-super-admin.js"
   },
   "dependencies": {
